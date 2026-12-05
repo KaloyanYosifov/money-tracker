@@ -125,6 +125,18 @@ describe("uploadData", () => {
     ]);
   });
 
+  it("sends the rule flag as a JSON boolean", async () => {
+    const { db } = fakeDatabase([entry(UpdateType.PUT, "portfolio_rules", "r1", { kind: "max_position_pct", enabled: 1 })]);
+    fetchMock.mockResolvedValueOnce(respond(200, { rejected: [] }));
+
+    await createConnector(deps()).uploadData(db);
+
+    const [, init] = fetchMock.mock.calls[0];
+    expect(JSON.parse(init?.body as string).ops).toEqual([
+      { op: "PUT", table: "portfolio_rules", id: "r1", data: { kind: "max_position_pct", enabled: true } },
+    ]);
+  });
+
   it("writes one sync_problems row per rejected op, then completes", async () => {
     const { db, complete, tx } = fakeDatabase(crud);
     fetchMock.mockResolvedValueOnce(

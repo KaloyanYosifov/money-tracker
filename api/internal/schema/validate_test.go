@@ -186,3 +186,111 @@ func TestValidateSwap(t *testing.T) {
 		})
 	}
 }
+
+func TestValidatePortfolioGroup(t *testing.T) {
+	v := newValidator(t)
+	head := `{"id":"` + recID + `","user_id":"` + userID + `",`
+	valid := head + `"name":"Core","target_pct":"70","band_pct":"5","buy_instrument_id":null,"sort":0}`
+	if err := v.ValidatePut("portfolio_groups", decode(t, valid)); err != nil {
+		t.Errorf("valid group rejected: %v", err)
+	}
+
+	bad := []struct{ name, data, field string }{
+		{"target above 100", `"name":"Core","target_pct":"101","band_pct":"5","sort":0}`, "target_pct"},
+		{"three fraction digits", `"name":"Core","target_pct":"7.555","band_pct":"5","sort":0}`, "target_pct"},
+		{"number target", `"name":"Core","target_pct":70,"band_pct":"5","sort":0}`, "target_pct"},
+		{"empty name", `"name":"","target_pct":"70","band_pct":"5","sort":0}`, "name"},
+		{"long name", `"name":"` + strings.Repeat("a", 61) + `","target_pct":"70","band_pct":"5","sort":0}`, "name"},
+		{"extra color", `"name":"Core","target_pct":"70","band_pct":"5","sort":0,"color":"#12ab34"}`, "color"},
+	}
+	for _, tc := range bad {
+		t.Run(tc.name, func(t *testing.T) {
+			err := v.ValidatePut("portfolio_groups", decode(t, head+tc.data))
+			if err == nil {
+				t.Fatal("invalid group accepted")
+			}
+			if !strings.Contains(err.Error(), tc.field) {
+				t.Errorf("message %q does not name field %q", err, tc.field)
+			}
+		})
+	}
+}
+
+func TestValidatePortfolioGroupMember(t *testing.T) {
+	v := newValidator(t)
+	head := `{"id":"` + recID + `","user_id":"` + userID + `","instrument_id":"` + otherID + `"`
+	if err := v.ValidatePut("portfolio_group_members", decode(t, head+`,"group_id":"`+recID+`"}`)); err != nil {
+		t.Errorf("valid member rejected: %v", err)
+	}
+	err := v.ValidatePut("portfolio_group_members", decode(t, head+`}`))
+	if err == nil || !strings.Contains(err.Error(), "group_id") {
+		t.Errorf("missing group_id: got %v, want an error that names group_id", err)
+	}
+}
+
+func TestValidatePortfolioRule(t *testing.T) {
+	v := newValidator(t)
+	head := `{"id":"` + recID + `","user_id":"` + userID + `",`
+	valid := head + `"kind":"max_position_pct","group_id":null,"threshold_pct":"10","enabled":true}`
+	if err := v.ValidatePut("portfolio_rules", decode(t, valid)); err != nil {
+		t.Errorf("valid rule rejected: %v", err)
+	}
+
+	bad := []struct{ name, data, field string }{
+		{"unknown kind", `"kind":"max_loss","group_id":null,"threshold_pct":"10","enabled":true}`, "kind"},
+		{"zero threshold", `"kind":"max_position_pct","group_id":null,"threshold_pct":"0","enabled":true}`, "threshold_pct"},
+		{"threshold above 100", `"kind":"max_position_pct","group_id":null,"threshold_pct":"100.01","enabled":true}`, "threshold_pct"},
+		{"missing enabled", `"kind":"max_position_pct","group_id":null,"threshold_pct":"10"}`, "enabled"},
+	}
+	for _, tc := range bad {
+		t.Run(tc.name, func(t *testing.T) {
+			err := v.ValidatePut("portfolio_rules", decode(t, head+tc.data))
+			if err == nil {
+				t.Fatal("invalid rule accepted")
+			}
+			if !strings.Contains(err.Error(), tc.field) {
+				t.Errorf("message %q does not name field %q", err, tc.field)
+			}
+		})
+	}
+}
+
+func TestValidateUserSettingsAlertTopic(t *testing.T) {
+	v := newValidator(t)
+	base := strings.TrimSuffix(fullRecords["user_settings"], "}")
+	for _, topic := range []string{`null`, `"mt_ABCDEFGHJKMNPQRSTVWXYZ0123"`} {
+		if err := v.ValidatePut("user_settings", decode(t, base+`,"alert_topic":`+topic+`}`)); err != nil {
+			t.Errorf("alert_topic %s rejected: %v", topic, err)
+		}
+	}
+	for _, topic := range []string{`"short"`, `"has space in it 1234567890"`} {
+		err := v.ValidatePut("user_settings", decode(t, base+`,"alert_topic":`+topic+`}`))
+		if err == nil || !strings.Contains(err.Error(), "alert_topic") {
+			t.Errorf("alert_topic %s: got %v, want an error that names alert_topic", topic, err)
+		}
+	}
+}
+
+func TestValidateAdvisorRun(t *testing.T) {
+	v := newValidator(t)
+	head := `{"id":"` + recID + `","user_id":"` + userID + `",`
+	for _, status := range []string{"pending", "done"} {
+		if err := v.ValidatePut("advisor_runs", decode(t, head+`"status":"`+status+`"}`)); err != nil {
+			t.Errorf("status %s rejected: %v", status, err)
+		}
+	}
+	err := v.ValidatePut("advisor_runs", decode(t, head+`"status":"pending","attempts":1}`))
+	if err == nil || !strings.Contains(err.Error(), "attempts") {
+		t.Errorf("extra attempts: got %v, want an error that names attempts", err)
+	}
+}
+
+func TestValidateInsightAdvisor(t *testing.T) {
+	v := newValidator(t)
+	head := `{"id":"` + recID + `","user_id":"` + userID + `","title":"T","body":"B","fingerprint":"f","status":"open","source":"advisor",`
+	for _, kind := range []string{"trade", "target_change", "rule_change"} {
+		if err := v.ValidatePut("insights", decode(t, head+`"kind":"`+kind+`"}`)); err != nil {
+			t.Errorf("kind %s rejected: %v", kind, err)
+		}
+	}
+}

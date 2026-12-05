@@ -115,8 +115,9 @@ func mapPgError(e *pgconn.PgError, op schema.UploadOpOp) (Result, bool) {
 // positiveFields lists the decimal fields of each table that must be greater
 // than 0.
 var positiveFields = map[string][]string{
-	"trades": {"quantity", "price"},
-	"swaps":  {"from_quantity", "to_quantity", "value", "to_value"},
+	"trades":          {"quantity", "price"},
+	"swaps":           {"from_quantity", "to_quantity", "value", "to_value"},
+	"portfolio_rules": {"threshold_pct"},
 }
 
 func applyOp(ctx context.Context, tx pgx.Tx, userID, table string, cols []string, op schema.UploadOp) (Result, error) {
@@ -130,6 +131,9 @@ func applyOp(ctx context.Context, tx pgx.Tx, userID, table string, cols []string
 	}
 	if table == "insight_questions" && op.Op != schema.UploadOpOpPUT {
 		return reject("not_allowed", "insight_questions accepts only PUT"), nil
+	}
+	if table == "advisor_runs" && op.Op != schema.UploadOpOpPUT {
+		return reject("not_allowed", "advisor_runs accepts only PUT"), nil
 	}
 	if op.Op == schema.UploadOpOpDELETE {
 		return applyDelete(ctx, tx, userID, table, op.ID)
@@ -174,19 +178,22 @@ func applyOp(ctx context.Context, tx pgx.Tx, userID, table string, cols []string
 	if r := checkInsightWrite(table, data); r != nil {
 		return *r, nil
 	}
+	if r := checkAdvisorRunWrite(table, data); r != nil {
+		return *r, nil
+	}
 	for _, field := range positiveFields[table] {
 		if s, ok := data[field].(string); ok && strings.Trim(s, "0.") == "" {
 			return reject("invalid_record", field+" must be greater than 0"), nil
 		}
 	}
-	// A question sends the user's data to the AI gateway, so only a user who
-	// turned AI Insights on can ask one. A repeated upload of a stored
-	// question is not a new question, so it skips this check.
-	if table == "insight_questions" {
+	// A question or an advisor run sends the user's data to the AI gateway,
+	// so only a user who turned AI Insights on can start one. A repeated
+	// upload of a stored row is not a new one, so it skips this check.
+	if table == "insight_questions" || table == "advisor_runs" {
 		var enabled bool
-		err := tx.QueryRow(ctx,
+		err := tx.QueryRow(ctx, fmt.Sprintf(
 			`SELECT COALESCE((SELECT insights_enabled FROM user_settings WHERE user_id = $1), false)
-			     OR EXISTS (SELECT 1 FROM insight_questions WHERE user_id = $1 AND id = $2)`,
+			     OR EXISTS (SELECT 1 FROM %s WHERE user_id = $1 AND id = $2)`, pgx.Identifier{table}.Sanitize()),
 			userID, op.ID).Scan(&enabled)
 		if err != nil {
 			return Result{}, fmt.Errorf("check insights enabled: %w", err)
@@ -240,10 +247,10 @@ func applyOp(ctx context.Context, tx pgx.Tx, userID, table string, cols []string
 		// keeps the stored row, so that it does not undo an edit from
 		// another device. An import sets external_id, and a second import
 		// updates the rows of the first one, so its PUT writes the row.
-		// A question that exists keeps its stored row, so that a repeated
-		// upload does not reset an answer to pending.
+		// A question or an advisor run that exists keeps its stored row, so
+		// that a repeated upload does not reset it to pending.
 		keep := (table == "transactions" && data["source"] == "recurring" && data["external_id"] == nil) ||
-			table == "insight_questions"
+			table == "insight_questions" || table == "advisor_runs"
 		return put(ctx, tx, userID, table, op.ID, set, payload, keep)
 	}
 	return patch(ctx, tx, userID, table, op.ID, set, payload)
@@ -275,6 +282,26 @@ func checkInsightWrite(table string, data map[string]any) *Result {
 	}
 	if table == "insight_questions" && status != "pending" {
 		r := reject("not_allowed", "a new question must have status pending")
+		return &r
+	}
+	return nil
+}
+
+// checkAdvisorRunWrite allows a client to write only a new pending advisor
+// run. The worker writes the other fields. It returns nil if the write is
+// allowed or the table is another one.
+func checkAdvisorRunWrite(table string, data map[string]any) *Result {
+	if table != "advisor_runs" {
+		return nil
+	}
+	for k := range data {
+		if k != "status" {
+			r := reject("not_allowed", fmt.Sprintf("advisor_runs does not accept field %q", k))
+			return &r
+		}
+	}
+	if status, _ := data["status"].(string); status != "pending" {
+		r := reject("not_allowed", "a new advisor run must have status pending")
 		return &r
 	}
 	return nil

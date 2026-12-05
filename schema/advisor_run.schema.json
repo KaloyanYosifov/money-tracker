@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "advisor_run.schema.json",
+  "title": "AdvisorRun",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "user_id", "status"],
+  "properties": {
+    "id": { "type": "string", "format": "uuid" },
+    "user_id": { "type": "string", "format": "uuid" },
+    "status": { "type": "string", "enum": ["pending", "done", "failed"] },
+    "error": { "type": ["string", "null"], "maxLength": 200 },
+    "cards_written": { "type": ["integer", "null"] },
+    "finished_at": { "type": ["string", "null"], "format": "date-time" },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "readOnly": true,
+      "description": "Set by the server."
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "readOnly": true,
+      "description": "Set by the server."
+    }
+  }
+}

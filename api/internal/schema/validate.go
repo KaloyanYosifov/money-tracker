@@ -18,16 +18,20 @@ var ErrUnknownTable = errors.New("unknown table")
 
 // tableSchemas maps each synced table to its schema file.
 var tableSchemas = map[string]string{
-	"accounts":          "account.schema.json",
-	"categories":        "category.schema.json",
-	"transactions":      "transaction.schema.json",
-	"recurring_rules":   "recurring_rule.schema.json",
-	"budgets":           "budget.schema.json",
-	"user_settings":     "user_settings.schema.json",
-	"insights":          "insight.schema.json",
-	"insight_questions": "insight_question.schema.json",
-	"trades":            "trade.schema.json",
-	"swaps":             "swap.schema.json",
+	"accounts":                "account.schema.json",
+	"categories":              "category.schema.json",
+	"transactions":            "transaction.schema.json",
+	"recurring_rules":         "recurring_rule.schema.json",
+	"budgets":                 "budget.schema.json",
+	"user_settings":           "user_settings.schema.json",
+	"insights":                "insight.schema.json",
+	"insight_questions":       "insight_question.schema.json",
+	"trades":                  "trade.schema.json",
+	"swaps":                   "swap.schema.json",
+	"portfolio_groups":        "portfolio_group.schema.json",
+	"portfolio_group_members": "portfolio_group_member.schema.json",
+	"portfolio_rules":         "portfolio_rule.schema.json",
+	"advisor_runs":            "advisor_run.schema.json",
 }
 
 const uploadSchema = "upload.schema.json"

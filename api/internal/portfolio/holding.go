@@ -21,9 +21,17 @@ type Close struct {
 	Close string
 }
 
+// LotPart is the part of a buy lot that a sell used.
+type LotPart struct {
+	BuyDate  string
+	Quantity *big.Int
+	Cost     *big.Int
+}
+
 type Realized struct {
 	Date   string
 	Amount *big.Int
+	Lots   []LotPart
 }
 
 // Holding has fixed values in the quote currency of the instrument.
@@ -67,7 +75,10 @@ func SortTrades(trades []Trade) []Trade {
 
 // HoldingOf computes the FIFO lots of the trades on or before onDate (all trades if onDate is empty).
 func HoldingOf(trades []Trade, onDate string) Holding {
-	type lot struct{ quantity, cost *big.Int }
+	type lot struct {
+		date           string
+		quantity, cost *big.Int
+	}
 	var lots []*lot
 	realized := []Realized{}
 	fees := new(big.Int)
@@ -79,28 +90,31 @@ func HoldingOf(trades []Trade, onDate string) Holding {
 		fee := value(t.Fee)
 		fees.Add(fees, fee)
 		if t.Side == "buy" {
-			lots = append(lots, &lot{quantity, new(big.Int).Add(amountOf(t, quantity), fee)})
+			lots = append(lots, &lot{t.Date, quantity, new(big.Int).Add(amountOf(t, quantity), fee)})
 			continue
 		}
 		rest := new(big.Int).Set(quantity)
 		cost := new(big.Int)
+		parts := []LotPart{}
 		for rest.Sign() > 0 && len(lots) > 0 {
 			l := lots[0]
 			if l.quantity.Cmp(rest) <= 0 {
 				rest.Sub(rest, l.quantity)
 				cost.Add(cost, l.cost)
+				parts = append(parts, LotPart{BuyDate: l.date, Quantity: l.quantity, Cost: l.cost})
 				lots = lots[1:]
 			} else {
 				part := new(big.Int).Quo(new(big.Int).Mul(l.cost, rest), l.quantity)
 				l.quantity = new(big.Int).Sub(l.quantity, rest)
 				l.cost = new(big.Int).Sub(l.cost, part)
 				cost.Add(cost, part)
+				parts = append(parts, LotPart{BuyDate: l.date, Quantity: new(big.Int).Set(rest), Cost: part})
 				rest.SetInt64(0)
 			}
 		}
 		amount := amountOf(t, quantity)
 		amount.Sub(amount, fee).Sub(amount, cost)
-		realized = append(realized, Realized{Date: t.Date, Amount: amount})
+		realized = append(realized, Realized{Date: t.Date, Amount: amount, Lots: parts})
 	}
 	h := Holding{Quantity: new(big.Int), Cost: new(big.Int), Fees: fees, Realized: realized}
 	for _, l := range lots {

@@ -26,9 +26,16 @@ type vectorClose struct {
 	Close string `json:"close"`
 }
 
+type vectorLot struct {
+	BuyDate  string `json:"buy_date"`
+	Quantity string `json:"quantity"`
+	Cost     string `json:"cost"`
+}
+
 type vectorRealized struct {
-	Date   string `json:"date"`
-	Amount string `json:"amount"`
+	Date   string      `json:"date"`
+	Amount string      `json:"amount"`
+	Lots   []vectorLot `json:"lots"`
 }
 
 type vectorExpect struct {
@@ -105,7 +112,11 @@ func TestSharedVectors(t *testing.T) {
 
 			realized := []vectorRealized{}
 			for _, r := range h.Realized {
-				realized = append(realized, vectorRealized{Date: r.Date, Amount: portfolio.FormatFixed(r.Amount)})
+				lots := []vectorLot{}
+				for _, l := range r.Lots {
+					lots = append(lots, vectorLot{BuyDate: l.BuyDate, Quantity: portfolio.FormatFixed(l.Quantity), Cost: portfolio.FormatFixed(l.Cost)})
+				}
+				realized = append(realized, vectorRealized{Date: r.Date, Amount: portfolio.FormatFixed(r.Amount), Lots: lots})
 			}
 			got := vectorExpect{
 				Quantity:      portfolio.FormatFixed(h.Quantity),

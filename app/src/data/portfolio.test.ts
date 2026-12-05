@@ -87,6 +87,7 @@ describe("loadPortfolio", () => {
         openProfit: fixed("144.727272727273"),
         realized: fixed("27.090909090909"),
       },
+      rate: fixed("1.1"),
       lastFetchedAt: "2026-10-19T10:00:00Z",
       failed: false,
       prices: [

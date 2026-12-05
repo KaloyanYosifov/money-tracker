@@ -19,11 +19,14 @@ var (
 // decimal value, such as "100.0" and "100", match. A number with a minus sign
 // must be negative in the input; a number without one may have either sign.
 // The integers 0 to 12 are allowed as counts, but not as a percent or an
-// amount that is not in the input.
-func checkNumbers(card Card, input []byte) error {
+// amount that is not in the input. The numbers of each extra text, such as
+// the card's own action, are allowed too.
+func checkNumbers(card Card, input []byte, extra ...[]byte) error {
 	allowed := map[string]bool{}
-	for _, n := range numbersOf(string(input)) {
-		allowed[n.signed()] = true
+	for _, text := range append([][]byte{input}, extra...) {
+		for _, n := range numbersOf(string(text)) {
+			allowed[n.signed()] = true
+		}
 	}
 	var units []string
 	for _, m := range currencyField.FindAllStringSubmatch(string(input), -1) {

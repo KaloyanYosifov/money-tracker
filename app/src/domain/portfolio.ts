@@ -18,8 +18,11 @@ export type Holding = {
   quantity: bigint;
   cost: bigint;
   fees: bigint;
-  realized: { date: string; amount: bigint }[];
+  realized: { date: string; amount: bigint; lots: LotPart[] }[];
 };
+
+/** The part of a buy lot that a sell used. */
+export type LotPart = { buyDate: string; quantity: bigint; cost: bigint };
 
 export type PortfolioInstrument = {
   quoteCurrency: string;
@@ -48,7 +51,7 @@ export function sortTrades(trades: Trade[]): Trade[] {
 
 /** FIFO lots of the trades on or before onDate (all trades without it). */
 export function holding(trades: Trade[], onDate?: string): Holding {
-  const lots: { quantity: bigint; cost: bigint }[] = [];
+  const lots: { date: string; quantity: bigint; cost: bigint }[] = [];
   const realized: Holding["realized"] = [];
   let fees = 0n;
   for (const t of sortTrades(trades)) {
@@ -57,26 +60,29 @@ export function holding(trades: Trade[], onDate?: string): Holding {
     const fee = value(t.fee);
     fees += fee;
     if (t.side === "buy") {
-      lots.push({ quantity, cost: amount(t, quantity) + fee });
+      lots.push({ date: t.date, quantity, cost: amount(t, quantity) + fee });
       continue;
     }
     let rest = quantity;
     let cost = 0n;
+    const parts: LotPart[] = [];
     while (rest > 0n && lots.length > 0) {
       const lot = lots[0];
       if (lot.quantity <= rest) {
         rest -= lot.quantity;
         cost += lot.cost;
+        parts.push({ buyDate: lot.date, quantity: lot.quantity, cost: lot.cost });
         lots.shift();
       } else {
         const part = (lot.cost * rest) / lot.quantity;
         lot.quantity -= rest;
         lot.cost -= part;
         cost += part;
+        parts.push({ buyDate: lot.date, quantity: rest, cost: part });
         rest = 0n;
       }
     }
-    realized.push({ date: t.date, amount: amount(t, quantity) - fee - cost });
+    realized.push({ date: t.date, amount: amount(t, quantity) - fee - cost, lots: parts });
   }
   return {
     quantity: lots.reduce((sum, lot) => sum + lot.quantity, 0n),

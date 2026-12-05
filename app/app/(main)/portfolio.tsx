@@ -9,6 +9,7 @@ export default function PortfolioRoute() {
     <PortfolioScreen
       onOpen={(id) => router.push(`/instrument/${id}` as Href)}
       onAdd={() => router.push("/instrument/add" as Href)}
+      onPlan={() => router.push("/plan" as Href)}
     />
   );
 }

@@ -788,3 +788,139 @@ func TestApplySwaps(t *testing.T) {
 		wantStatus(t, apply(t, pool, a.userID, put("swaps", newID(t, pool), swap(from, to, "0.5", "1249", "0", "1250", "1250"))), sync.Applied, "")
 	})
 }
+
+func TestApplyPlan(t *testing.T) {
+	ctx := context.Background()
+	pool := testutil.StartPostgres(t)
+	a := seedUser(t, pool, "a@example.com")
+	b := seedUser(t, pool, "b@example.com")
+
+	instrument := func(symbol string, link bool) string {
+		t.Helper()
+		var id string
+		err := pool.QueryRow(ctx,
+			`INSERT INTO instruments (symbol, name, exchange, kind, quote_currency)
+			 VALUES ($1, 'Test Corp', 'TEST', 'etf', 'USD') RETURNING id::text`, symbol).Scan(&id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if link {
+			if _, err := pool.Exec(ctx, `INSERT INTO user_instruments (user_id, instrument_id) VALUES ($1, $2)`, a.userID, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return id
+	}
+	first := instrument("ZZPLANA", true)
+	second := instrument("ZZPLANB", true)
+	unlinked := instrument("ZZPLANC", false)
+
+	group := func(userID, buyID string) schema.UploadOpData {
+		buy := "null"
+		if buyID != "" {
+			buy = fmt.Sprintf("%q", buyID)
+		}
+		return data(t, `{"user_id":%q,"name":"Core","target_pct":"70","band_pct":"5","buy_instrument_id":%s,"sort":0}`, userID, buy)
+	}
+	member := func(instrumentID, groupID string) schema.UploadOpData {
+		return data(t, `{"user_id":%q,"instrument_id":%q,"group_id":%q}`, a.userID, instrumentID, groupID)
+	}
+	rule := func(kind, groupID, threshold string) schema.UploadOpData {
+		gid := "null"
+		if groupID != "" {
+			gid = fmt.Sprintf("%q", groupID)
+		}
+		return data(t, `{"user_id":%q,"kind":%q,"group_id":%s,"threshold_pct":%q,"enabled":true}`, a.userID, kind, gid, threshold)
+	}
+	wantRejected := func(t *testing.T, res sync.Result, code, msg string) {
+		t.Helper()
+		wantStatus(t, res, sync.Rejected, code)
+		if msg != "" && res.Message != msg {
+			t.Fatalf("message = %q, want %q", res.Message, msg)
+		}
+	}
+	newGroup := func(t *testing.T) string {
+		t.Helper()
+		id := newID(t, pool)
+		wantStatus(t, apply(t, pool, a.userID, put("portfolio_groups", id, group(a.userID, first))), sync.Applied, "")
+		return id
+	}
+
+	t.Run("group_applies", func(t *testing.T) {
+		id := newGroup(t)
+		if n := rowCount(t, pool, `SELECT count(*) FROM portfolio_groups WHERE id = $1 AND user_id = $2 AND buy_instrument_id = $3`, id, a.userID, first); n != 1 {
+			t.Fatalf("groups = %d, want 1", n)
+		}
+	})
+	t.Run("group_unlinked_buy_rejected", func(t *testing.T) {
+		wantRejected(t, apply(t, pool, a.userID, put("portfolio_groups", newID(t, pool), group(a.userID, unlinked))), "invalid_reference", "")
+	})
+	t.Run("member_applies", func(t *testing.T) {
+		wantStatus(t, apply(t, pool, a.userID, put("portfolio_group_members", newID(t, pool), member(first, newGroup(t)))), sync.Applied, "")
+	})
+	t.Run("member_second_group_rejected", func(t *testing.T) {
+		wantStatus(t, apply(t, pool, a.userID, put("portfolio_group_members", newID(t, pool), member(second, newGroup(t)))), sync.Applied, "")
+		wantRejected(t, apply(t, pool, a.userID, put("portfolio_group_members", newID(t, pool), member(second, newGroup(t)))), "invalid_record", "")
+	})
+	t.Run("member_other_users_group_rejected", func(t *testing.T) {
+		other := newID(t, pool)
+		wantStatus(t, apply(t, pool, b.userID, put("portfolio_groups", other, group(b.userID, ""))), sync.Applied, "")
+		wantRejected(t, apply(t, pool, a.userID, put("portfolio_group_members", newID(t, pool), member(instrument("ZZPLANE", true), other))), "invalid_reference", "")
+	})
+	t.Run("rule_group_required", func(t *testing.T) {
+		wantRejected(t, apply(t, pool, a.userID, put("portfolio_rules", newID(t, pool), rule("max_group_pct", "", "40"))), "invalid_record", "")
+	})
+	t.Run("rule_threshold_zero_rejected", func(t *testing.T) {
+		wantRejected(t, apply(t, pool, a.userID, put("portfolio_rules", newID(t, pool), rule("max_position_pct", "", "0.00"))),
+			"invalid_record", "threshold_pct must be greater than 0")
+	})
+	t.Run("group_delete_cascades", func(t *testing.T) {
+		groupID := newGroup(t)
+		thirdID := instrument("ZZPLAND", true)
+		wantStatus(t, apply(t, pool, a.userID, put("portfolio_group_members", newID(t, pool), member(thirdID, groupID))), sync.Applied, "")
+		wantStatus(t, apply(t, pool, a.userID, put("portfolio_rules", newID(t, pool), rule("max_group_pct", groupID, "40"))), sync.Applied, "")
+		wantStatus(t, apply(t, pool, a.userID, del("portfolio_groups", groupID)), sync.Applied, "")
+		if n := rowCount(t, pool, `SELECT count(*) FROM portfolio_group_members WHERE group_id = $1`, groupID); n != 0 {
+			t.Fatalf("members = %d, want 0", n)
+		}
+		if n := rowCount(t, pool, `SELECT count(*) FROM portfolio_rules WHERE group_id = $1`, groupID); n != 0 {
+			t.Fatalf("rules = %d, want 0", n)
+		}
+	})
+}
+
+func TestApplyAdvisorRuns(t *testing.T) {
+	ctx := context.Background()
+	pool := testutil.StartPostgres(t)
+	a := seedUser(t, pool, "a@example.com")
+	run := func(status string) schema.UploadOpData {
+		return data(t, `{"user_id":%q,"status":%q}`, a.userID, status)
+	}
+
+	t.Run("put_insights_off_not_allowed", func(t *testing.T) {
+		res := apply(t, pool, a.userID, put("advisor_runs", newID(t, pool), run("pending")))
+		wantStatus(t, res, sync.Rejected, "not_allowed")
+		if res.Message != "AI Insights is turned off" {
+			t.Fatalf("message = %q, want AI Insights is turned off", res.Message)
+		}
+	})
+	if _, err := pool.Exec(ctx, `UPDATE user_settings SET insights_enabled = true WHERE user_id = $1`, a.userID); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("put_done_not_allowed", func(t *testing.T) {
+		wantStatus(t, apply(t, pool, a.userID, put("advisor_runs", newID(t, pool), run("done"))), sync.Rejected, "not_allowed")
+	})
+	id := newID(t, pool)
+	t.Run("put_pending_applies", func(t *testing.T) {
+		wantStatus(t, apply(t, pool, a.userID, put("advisor_runs", id, run("pending"))), sync.Applied, "")
+		if n := rowCount(t, pool, `SELECT count(*) FROM advisor_runs WHERE id = $1 AND status = 'pending'`, id); n != 1 {
+			t.Fatalf("pending runs = %d, want 1", n)
+		}
+	})
+	t.Run("patch_not_allowed", func(t *testing.T) {
+		wantStatus(t, apply(t, pool, a.userID, patch("advisor_runs", id, data(t, `{"status":"pending"}`))), sync.Rejected, "not_allowed")
+	})
+	t.Run("second_pending_invalid", func(t *testing.T) {
+		wantStatus(t, apply(t, pool, a.userID, put("advisor_runs", newID(t, pool), run("pending"))), sync.Rejected, "invalid_record")
+	})
+}

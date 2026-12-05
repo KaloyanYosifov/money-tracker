@@ -34,6 +34,11 @@ type Config struct {
 	PricesSourceURL string
 	// PricesInterval is how often the worker checks for due instruments.
 	PricesInterval time.Duration
+
+	// NtfyURL is the ntfy server that gets the rule alerts. NtfyToken is
+	// optional.
+	NtfyURL   string
+	NtfyToken string
 }
 
 // Load reads the configuration through getenv (os.Getenv in production).
@@ -59,6 +64,9 @@ func Load(getenv func(string) string) (*Config, error) {
 		PricesEnabled:   true,
 		PricesSourceURL: "https://query1.finance.yahoo.com",
 		PricesInterval:  5 * time.Minute,
+
+		NtfyURL:   "https://ntfy.sh",
+		NtfyToken: strings.TrimSpace(getenv("NTFY_TOKEN")),
 	}
 	if cfg.ListenAddr == "" {
 		cfg.ListenAddr = ":8080"
@@ -120,6 +128,14 @@ func Load(getenv func(string) string) (*Config, error) {
 			errs = append(errs, errors.New("PRICES_SOURCE_URL: must be an absolute URL with a scheme and a host"))
 		}
 		cfg.PricesSourceURL = v
+	}
+
+	if v := strings.TrimSpace(getenv("NTFY_URL")); v != "" {
+		u, err := url.Parse(v)
+		if err != nil || u.Scheme == "" || u.Host == "" {
+			errs = append(errs, errors.New("NTFY_URL: must be an absolute URL with a scheme and a host"))
+		}
+		cfg.NtfyURL = v
 	}
 
 	if v := strings.TrimSpace(getenv("PRICES_INTERVAL")); v != "" {

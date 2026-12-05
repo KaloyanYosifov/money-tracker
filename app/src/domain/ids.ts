@@ -11,3 +11,8 @@ export function newId(): string {
 export function occurrenceId(ruleId: string, date: string): string {
   return v5(`${ruleId}:${date}`, OCCURRENCE_NAMESPACE);
 }
+
+/** A random ntfy topic for the rule alerts of a user. */
+export function newAlertTopic(): string {
+  return `mt_${v4().replace(/-/g, "")}`;
+}

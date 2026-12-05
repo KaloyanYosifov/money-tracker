@@ -13,6 +13,7 @@ const (
 )
 
 type Instrument struct {
+	ID            string
 	Symbol        string
 	Name          string
 	Kind          string
@@ -24,6 +25,7 @@ type Instrument struct {
 
 // HoldingFacts has amounts in the app currency. A nil amount or percent is unknown.
 type HoldingFacts struct {
+	InstrumentID  string
 	Symbol        string
 	Name          string
 	Kind          string
@@ -34,6 +36,11 @@ type HoldingFacts struct {
 	OpenProfitPct *string
 	LastTradeDate string
 	LastCloseDate string
+	Quantity      *big.Int
+	// Close is in the quote currency. Rate is quote units for one app unit.
+	Close   *big.Int
+	Rate    *big.Int
+	CostApp *big.Int
 }
 
 type Exposure struct {
@@ -137,15 +144,23 @@ func BuildFacts(instruments []Instrument, appCurrency, today string) Facts {
 		}
 		rate := RateOn(in.FXCloses, today)
 		hf := HoldingFacts{
+			InstrumentID:  in.ID,
 			Symbol:        in.Symbol,
 			Name:          in.Name,
 			Kind:          in.Kind,
 			QuoteCurrency: in.QuoteCurrency,
 			LastTradeDate: lastTradeDate,
 			LastCloseDate: lastCloseDate,
+			Quantity:      h.Quantity,
+			Rate:          rate,
+			CostApp:       ToApp(h.Cost, in.QuoteCurrency, appCurrency, rate),
+		}
+		if in.QuoteCurrency == appCurrency {
+			hf.Rate = new(big.Int).Set(scale)
 		}
 		if len(closes) > 0 {
-			v := Mul(h.Quantity, value(closes[len(closes)-1].Close))
+			hf.Close = value(closes[len(closes)-1].Close)
+			v := Mul(h.Quantity, hf.Close)
 			openProfit := new(big.Int).Sub(v, h.Cost)
 			hf.ValueApp = ToApp(v, in.QuoteCurrency, appCurrency, rate)
 			hf.OpenProfitApp = ToApp(openProfit, in.QuoteCurrency, appCurrency, rate)
@@ -193,4 +208,81 @@ func BuildFacts(instruments []Instrument, appCurrency, today string) Facts {
 	}
 	sort.Strings(facts.Stale)
 	return facts
+}
+
+// ClosedTrade is one sell. Amounts are in the app currency at the FX rate of
+// the sell date, and a nil amount or percent is unknown.
+type ClosedTrade struct {
+	Symbol      string
+	SellDate    string
+	Quantity    *big.Int
+	ProceedsApp *big.Int
+	RealizedApp *big.Int
+	// RealizedPct is the realized amount as a percent of the cost of the lots that the sell used.
+	RealizedPct *string
+	// HoldDays counts from the buy date of the oldest lot that the sell used.
+	HoldDays int
+	// RunUp30dPct is the change of the close in the 30 days before that buy date.
+	RunUp30dPct *string
+}
+
+// ClosedTrades returns the sells of the last 365 days up to today, sorted by
+// date, then symbol.
+func ClosedTrades(instruments []Instrument, appCurrency, today string) []ClosedTrade {
+	day, _ := time.Parse(time.DateOnly, today)
+	from := day.AddDate(0, 0, -365).Format(time.DateOnly)
+	out := []ClosedTrade{}
+	for _, in := range instruments {
+		if in.Kind == "fx" {
+			continue
+		}
+		var sells []Trade
+		for _, t := range SortTrades(in.Trades) {
+			if t.Side == "sell" {
+				sells = append(sells, t)
+			}
+		}
+		// HoldingOf adds one Realized for each sell, in the order of SortTrades.
+		for i, r := range HoldingOf(in.Trades, "").Realized {
+			if r.Date <= from || r.Date > today {
+				continue
+			}
+			sell := sells[i]
+			quantity := value(sell.Quantity)
+			proceeds := amountOf(sell, quantity)
+			proceeds.Sub(proceeds, value(sell.Fee))
+			rate := RateOn(in.FXCloses, r.Date)
+			cost := new(big.Int)
+			for _, l := range r.Lots {
+				cost.Add(cost, l.Cost)
+			}
+			c := ClosedTrade{
+				Symbol:      in.Symbol,
+				SellDate:    r.Date,
+				Quantity:    quantity,
+				ProceedsApp: ToApp(proceeds, in.QuoteCurrency, appCurrency, rate),
+				RealizedApp: ToApp(r.Amount, in.QuoteCurrency, appCurrency, rate),
+				RealizedPct: percent(r.Amount, cost),
+			}
+			if len(r.Lots) > 0 {
+				buy := r.Lots[0].BuyDate
+				buyDay, _ := time.Parse(time.DateOnly, buy)
+				sellDay, _ := time.Parse(time.DateOnly, r.Date)
+				c.HoldDays = int(sellDay.Sub(buyDay).Hours() / 24)
+				before := RateOn(in.Closes, buyDay.AddDate(0, 0, -30).Format(time.DateOnly))
+				at := RateOn(in.Closes, buy)
+				if before != nil && at != nil && before.Sign() != 0 {
+					c.RunUp30dPct = percent(new(big.Int).Sub(at, before), before)
+				}
+			}
+			out = append(out, c)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].SellDate != out[j].SellDate {
+			return out[i].SellDate < out[j].SellDate
+		}
+		return out[i].Symbol < out[j].Symbol
+	})
+	return out
 }

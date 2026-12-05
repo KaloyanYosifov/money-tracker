@@ -98,6 +98,98 @@ func (j *Account) UnmarshalJSON(value []byte) error {
 	return nil
 }
 
+type AdvisorRun struct {
+	// CardsWritten corresponds to the JSON schema field "cards_written".
+	CardsWritten AdvisorRunCardsWritten `json:"cards_written,omitempty,omitzero"`
+
+	// Set by the server.
+	CreatedAt *time.Time `json:"created_at,omitempty,omitzero"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error AdvisorRunError `json:"error,omitempty,omitzero"`
+
+	// FinishedAt corresponds to the JSON schema field "finished_at".
+	FinishedAt *time.Time `json:"finished_at,omitempty,omitzero"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Status corresponds to the JSON schema field "status".
+	Status AdvisorRunStatus `json:"status"`
+
+	// Set by the server.
+	UpdatedAt *time.Time `json:"updated_at,omitempty,omitzero"`
+
+	// UserID corresponds to the JSON schema field "user_id".
+	UserID string `json:"user_id"`
+}
+
+type AdvisorRunCardsWritten *int
+
+type AdvisorRunError *string
+
+type AdvisorRunStatus string
+
+const AdvisorRunStatusDone AdvisorRunStatus = "done"
+const AdvisorRunStatusFailed AdvisorRunStatus = "failed"
+const AdvisorRunStatusPending AdvisorRunStatus = "pending"
+
+var enumValues_AdvisorRunStatus = []interface{}{
+	"pending",
+	"done",
+	"failed",
+}
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (j *AdvisorRunStatus) UnmarshalJSON(value []byte) error {
+	var v string
+	if err := json.Unmarshal(value, &v); err != nil {
+		return err
+	}
+	var ok bool
+	for _, expected := range enumValues_AdvisorRunStatus {
+		if reflect.DeepEqual(v, expected) {
+			ok = true
+			break
+		}
+	}
+	if !ok {
+		return fmt.Errorf("invalid value (expected one of %#v): %#v", enumValues_AdvisorRunStatus, v)
+	}
+	*j = AdvisorRunStatus(v)
+	return nil
+}
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (j *AdvisorRun) UnmarshalJSON(value []byte) error {
+	var raw map[string]interface{}
+	if err := json.Unmarshal(value, &raw); err != nil {
+		return err
+	}
+	if _, ok := raw["id"]; raw != nil && !ok {
+		return fmt.Errorf("field id in AdvisorRun: required")
+	}
+	if _, ok := raw["status"]; raw != nil && !ok {
+		return fmt.Errorf("field status in AdvisorRun: required")
+	}
+	if _, ok := raw["user_id"]; raw != nil && !ok {
+		return fmt.Errorf("field user_id in AdvisorRun: required")
+	}
+	if _, ok := raw["created_at"]; raw != nil && ok {
+		return fmt.Errorf("field created_at in AdvisorRun: read only")
+	}
+	if _, ok := raw["updated_at"]; raw != nil && ok {
+		return fmt.Errorf("field updated_at in AdvisorRun: read only")
+	}
+	type Plain AdvisorRun
+	var plain Plain
+	if err := json.Unmarshal(value, &plain); err != nil {
+		return err
+	}
+	*j = AdvisorRun(plain)
+	return nil
+}
+
 type Budget struct {
 	// AmountMinor corresponds to the JSON schema field "amount_minor".
 	AmountMinor int `json:"amount_minor"`
@@ -295,8 +387,8 @@ func (j *Category) UnmarshalJSON(value []byte) error {
 }
 
 type Insight struct {
-	// The suggested record of a budget or recurring_rule card. The API checks its
-	// shape for each kind.
+	// The suggested record of a budget, recurring_rule, trade, target_change or
+	// rule_change card. The API checks its shape for each kind.
 	Action *InsightAction `json:"action,omitempty,omitzero"`
 
 	// Body corresponds to the JSON schema field "body".
@@ -330,20 +422,26 @@ type Insight struct {
 	UserID string `json:"user_id"`
 }
 
-// The suggested record of a budget or recurring_rule card. The API checks its
-// shape for each kind.
+// The suggested record of a budget, recurring_rule, trade, target_change or
+// rule_change card. The API checks its shape for each kind.
 type InsightAction map[string]interface{}
 
 type InsightKind string
 
 const InsightKindBudget InsightKind = "budget"
 const InsightKindRecurringRule InsightKind = "recurring_rule"
+const InsightKindRuleChange InsightKind = "rule_change"
+const InsightKindTargetChange InsightKind = "target_change"
 const InsightKindTip InsightKind = "tip"
+const InsightKindTrade InsightKind = "trade"
 
 var enumValues_InsightKind = []interface{}{
 	"tip",
 	"budget",
 	"recurring_rule",
+	"trade",
+	"target_change",
+	"rule_change",
 }
 
 // UnmarshalJSON implements json.Unmarshaler.
@@ -484,12 +582,14 @@ func (j *InsightQuestion) UnmarshalJSON(value []byte) error {
 
 type InsightSource string
 
+const InsightSourceAdvisor InsightSource = "advisor"
 const InsightSourcePortfolio InsightSource = "portfolio"
 const InsightSourceSpending InsightSource = "spending"
 
 var enumValues_InsightSource = []interface{}{
 	"spending",
 	"portfolio",
+	"advisor",
 }
 
 // UnmarshalJSON implements json.Unmarshaler.
@@ -758,6 +858,248 @@ func (j *Instrument) UnmarshalJSON(value []byte) error {
 		return fmt.Errorf("field %s length: must be <= %d", "symbol", 20)
 	}
 	*j = Instrument(plain)
+	return nil
+}
+
+type PortfolioGroup struct {
+	// BandPct corresponds to the JSON schema field "band_pct".
+	BandPct string `json:"band_pct"`
+
+	// BuyInstrumentID corresponds to the JSON schema field "buy_instrument_id".
+	BuyInstrumentID PortfolioGroupBuyInstrumentID `json:"buy_instrument_id,omitempty,omitzero"`
+
+	// Set by the server.
+	CreatedAt *time.Time `json:"created_at,omitempty,omitzero"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Sort corresponds to the JSON schema field "sort".
+	Sort int `json:"sort"`
+
+	// TargetPct corresponds to the JSON schema field "target_pct".
+	TargetPct string `json:"target_pct"`
+
+	// Set by the server.
+	UpdatedAt *time.Time `json:"updated_at,omitempty,omitzero"`
+
+	// UserID corresponds to the JSON schema field "user_id".
+	UserID string `json:"user_id"`
+}
+
+type PortfolioGroupBuyInstrumentID *string
+
+type PortfolioGroupMember struct {
+	// Set by the server.
+	CreatedAt *time.Time `json:"created_at,omitempty,omitzero"`
+
+	// GroupID corresponds to the JSON schema field "group_id".
+	GroupID string `json:"group_id"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// InstrumentID corresponds to the JSON schema field "instrument_id".
+	InstrumentID string `json:"instrument_id"`
+
+	// Set by the server.
+	UpdatedAt *time.Time `json:"updated_at,omitempty,omitzero"`
+
+	// UserID corresponds to the JSON schema field "user_id".
+	UserID string `json:"user_id"`
+}
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (j *PortfolioGroupMember) UnmarshalJSON(value []byte) error {
+	var raw map[string]interface{}
+	if err := json.Unmarshal(value, &raw); err != nil {
+		return err
+	}
+	if _, ok := raw["group_id"]; raw != nil && !ok {
+		return fmt.Errorf("field group_id in PortfolioGroupMember: required")
+	}
+	if _, ok := raw["id"]; raw != nil && !ok {
+		return fmt.Errorf("field id in PortfolioGroupMember: required")
+	}
+	if _, ok := raw["instrument_id"]; raw != nil && !ok {
+		return fmt.Errorf("field instrument_id in PortfolioGroupMember: required")
+	}
+	if _, ok := raw["user_id"]; raw != nil && !ok {
+		return fmt.Errorf("field user_id in PortfolioGroupMember: required")
+	}
+	if _, ok := raw["created_at"]; raw != nil && ok {
+		return fmt.Errorf("field created_at in PortfolioGroupMember: read only")
+	}
+	if _, ok := raw["updated_at"]; raw != nil && ok {
+		return fmt.Errorf("field updated_at in PortfolioGroupMember: read only")
+	}
+	type Plain PortfolioGroupMember
+	var plain Plain
+	if err := json.Unmarshal(value, &plain); err != nil {
+		return err
+	}
+	*j = PortfolioGroupMember(plain)
+	return nil
+}
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (j *PortfolioGroup) UnmarshalJSON(value []byte) error {
+	var raw map[string]interface{}
+	if err := json.Unmarshal(value, &raw); err != nil {
+		return err
+	}
+	if _, ok := raw["band_pct"]; raw != nil && !ok {
+		return fmt.Errorf("field band_pct in PortfolioGroup: required")
+	}
+	if _, ok := raw["id"]; raw != nil && !ok {
+		return fmt.Errorf("field id in PortfolioGroup: required")
+	}
+	if _, ok := raw["name"]; raw != nil && !ok {
+		return fmt.Errorf("field name in PortfolioGroup: required")
+	}
+	if _, ok := raw["sort"]; raw != nil && !ok {
+		return fmt.Errorf("field sort in PortfolioGroup: required")
+	}
+	if _, ok := raw["target_pct"]; raw != nil && !ok {
+		return fmt.Errorf("field target_pct in PortfolioGroup: required")
+	}
+	if _, ok := raw["user_id"]; raw != nil && !ok {
+		return fmt.Errorf("field user_id in PortfolioGroup: required")
+	}
+	if _, ok := raw["created_at"]; raw != nil && ok {
+		return fmt.Errorf("field created_at in PortfolioGroup: read only")
+	}
+	if _, ok := raw["updated_at"]; raw != nil && ok {
+		return fmt.Errorf("field updated_at in PortfolioGroup: read only")
+	}
+	type Plain PortfolioGroup
+	var plain Plain
+	if err := json.Unmarshal(value, &plain); err != nil {
+		return err
+	}
+	if matched, _ := regexp.MatchString(`^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$`, string(plain.BandPct)); !matched {
+		return fmt.Errorf("field %s pattern match: must match %s", "BandPct", `^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$`)
+	}
+	if utf8.RuneCountInString(string(plain.Name)) < 1 {
+		return fmt.Errorf("field %s length: must be >= %d", "name", 1)
+	}
+	if utf8.RuneCountInString(string(plain.Name)) > 60 {
+		return fmt.Errorf("field %s length: must be <= %d", "name", 60)
+	}
+	if 1000 < plain.Sort {
+		return fmt.Errorf("field %s: must be <= %v", "sort", 1000)
+	}
+	if 0 > plain.Sort {
+		return fmt.Errorf("field %s: must be >= %v", "sort", 0)
+	}
+	if matched, _ := regexp.MatchString(`^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$`, string(plain.TargetPct)); !matched {
+		return fmt.Errorf("field %s pattern match: must match %s", "TargetPct", `^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$`)
+	}
+	*j = PortfolioGroup(plain)
+	return nil
+}
+
+type PortfolioRule struct {
+	// Set by the server.
+	CreatedAt *time.Time `json:"created_at,omitempty,omitzero"`
+
+	// Enabled corresponds to the JSON schema field "enabled".
+	Enabled bool `json:"enabled"`
+
+	// GroupID corresponds to the JSON schema field "group_id".
+	GroupID PortfolioRuleGroupID `json:"group_id,omitempty,omitzero"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind PortfolioRuleKind `json:"kind"`
+
+	// Greater than 0. The server also rejects a zero with a fraction, such as 0.00.
+	ThresholdPct string `json:"threshold_pct"`
+
+	// Set by the server.
+	UpdatedAt *time.Time `json:"updated_at,omitempty,omitzero"`
+
+	// UserID corresponds to the JSON schema field "user_id".
+	UserID string `json:"user_id"`
+}
+
+type PortfolioRuleGroupID *string
+
+type PortfolioRuleKind string
+
+const PortfolioRuleKindMaxGroupPct PortfolioRuleKind = "max_group_pct"
+const PortfolioRuleKindMaxPositionPct PortfolioRuleKind = "max_position_pct"
+const PortfolioRuleKindMaxTradePct PortfolioRuleKind = "max_trade_pct"
+const PortfolioRuleKindStopLossPct PortfolioRuleKind = "stop_loss_pct"
+
+var enumValues_PortfolioRuleKind = []interface{}{
+	"max_position_pct",
+	"max_group_pct",
+	"max_trade_pct",
+	"stop_loss_pct",
+}
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (j *PortfolioRuleKind) UnmarshalJSON(value []byte) error {
+	var v string
+	if err := json.Unmarshal(value, &v); err != nil {
+		return err
+	}
+	var ok bool
+	for _, expected := range enumValues_PortfolioRuleKind {
+		if reflect.DeepEqual(v, expected) {
+			ok = true
+			break
+		}
+	}
+	if !ok {
+		return fmt.Errorf("invalid value (expected one of %#v): %#v", enumValues_PortfolioRuleKind, v)
+	}
+	*j = PortfolioRuleKind(v)
+	return nil
+}
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (j *PortfolioRule) UnmarshalJSON(value []byte) error {
+	var raw map[string]interface{}
+	if err := json.Unmarshal(value, &raw); err != nil {
+		return err
+	}
+	if _, ok := raw["enabled"]; raw != nil && !ok {
+		return fmt.Errorf("field enabled in PortfolioRule: required")
+	}
+	if _, ok := raw["id"]; raw != nil && !ok {
+		return fmt.Errorf("field id in PortfolioRule: required")
+	}
+	if _, ok := raw["kind"]; raw != nil && !ok {
+		return fmt.Errorf("field kind in PortfolioRule: required")
+	}
+	if _, ok := raw["threshold_pct"]; raw != nil && !ok {
+		return fmt.Errorf("field threshold_pct in PortfolioRule: required")
+	}
+	if _, ok := raw["user_id"]; raw != nil && !ok {
+		return fmt.Errorf("field user_id in PortfolioRule: required")
+	}
+	if _, ok := raw["created_at"]; raw != nil && ok {
+		return fmt.Errorf("field created_at in PortfolioRule: read only")
+	}
+	if _, ok := raw["updated_at"]; raw != nil && ok {
+		return fmt.Errorf("field updated_at in PortfolioRule: read only")
+	}
+	type Plain PortfolioRule
+	var plain Plain
+	if err := json.Unmarshal(value, &plain); err != nil {
+		return err
+	}
+	if matched, _ := regexp.MatchString(`^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$`, string(plain.ThresholdPct)); !matched {
+		return fmt.Errorf("field %s pattern match: must match %s", "ThresholdPct", `^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$`)
+	}
+	*j = PortfolioRule(plain)
 	return nil
 }
 
@@ -1417,10 +1759,14 @@ func (j *UploadOpOp) UnmarshalJSON(value []byte) error {
 type UploadOpTable string
 
 const UploadOpTableAccounts UploadOpTable = "accounts"
+const UploadOpTableAdvisorRuns UploadOpTable = "advisor_runs"
 const UploadOpTableBudgets UploadOpTable = "budgets"
 const UploadOpTableCategories UploadOpTable = "categories"
 const UploadOpTableInsightQuestions UploadOpTable = "insight_questions"
 const UploadOpTableInsights UploadOpTable = "insights"
+const UploadOpTablePortfolioGroupMembers UploadOpTable = "portfolio_group_members"
+const UploadOpTablePortfolioGroups UploadOpTable = "portfolio_groups"
+const UploadOpTablePortfolioRules UploadOpTable = "portfolio_rules"
 const UploadOpTableRecurringRules UploadOpTable = "recurring_rules"
 const UploadOpTableSwaps UploadOpTable = "swaps"
 const UploadOpTableTrades UploadOpTable = "trades"
@@ -1438,6 +1784,10 @@ var enumValues_UploadOpTable = []interface{}{
 	"insight_questions",
 	"trades",
 	"swaps",
+	"portfolio_groups",
+	"portfolio_group_members",
+	"portfolio_rules",
+	"advisor_runs",
 }
 
 // UnmarshalJSON implements json.Unmarshaler.
@@ -1520,6 +1870,9 @@ func (j *UploadRequest) UnmarshalJSON(value []byte) error {
 }
 
 type UserSettings struct {
+	// AlertTopic corresponds to the JSON schema field "alert_topic".
+	AlertTopic UserSettingsAlertTopic `json:"alert_topic,omitempty,omitzero"`
+
 	// BudgetMode corresponds to the JSON schema field "budget_mode".
 	BudgetMode bool `json:"budget_mode"`
 
@@ -1565,6 +1918,8 @@ type UserSettings struct {
 	// YearStartMonth corresponds to the JSON schema field "year_start_month".
 	YearStartMonth int `json:"year_start_month"`
 }
+
+type UserSettingsAlertTopic *string
 
 type UserSettingsIconStyle string
 
@@ -1775,6 +2130,6 @@ func (j *UserSettings) UnmarshalJSON(value []byte) error {
 	return nil
 }
 
-const SchemaVersion = 7
+const SchemaVersion = 8
 
-const MinSupportedSchemaVersion = 7
+const MinSupportedSchemaVersion = 8

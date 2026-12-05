@@ -37,7 +37,7 @@ export const DAILY_QUESTION_LIMIT = 50;
 
 // Hooks. useQuery watches the tables in the SQL, so the screen updates on each change.
 
-export type InsightSource = "spending" | "portfolio";
+export type InsightSource = "spending" | "portfolio" | "advisor";
 
 // A card without a source arrived before the source column, so it is a spending card.
 

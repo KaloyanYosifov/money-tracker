@@ -155,6 +155,7 @@ async function errorCode(res: Response): Promise<string | undefined> {
 const booleanColumns: Partial<Record<string, readonly string[]>> = {
   user_settings: ["budget_mode", "carry_over", "hide_future", "show_note", "insights_enabled"],
   accounts: ["exclude_from_carry_over", "exclude_from_net_worth"],
+  portfolio_rules: ["enabled"],
 };
 
 function toUploadOp(entry: CrudEntry): UploadOp {

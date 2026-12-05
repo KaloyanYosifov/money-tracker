@@ -125,7 +125,7 @@ func TestRunPass(t *testing.T) {
 	run := func(t *testing.T, src *recordingSource, at time.Time) {
 		t.Helper()
 		src.latestAt = at
-		if err := RunPass(ctx, pool, src, at); err != nil {
+		if err := RunPass(ctx, pool, src, at, nil); err != nil {
 			t.Fatalf("RunPass: %v", err)
 		}
 	}
@@ -317,7 +317,7 @@ func TestRunPass(t *testing.T) {
 		var wg gosync.WaitGroup
 		errs := make([]error, 2)
 		for n := range 2 {
-			wg.Go(func() { errs[n] = RunPass(ctx, pool, src, now) })
+			wg.Go(func() { errs[n] = RunPass(ctx, pool, src, now, nil) })
 		}
 		wg.Wait()
 		for _, err := range errs {
@@ -345,4 +345,38 @@ func TestRunPass(t *testing.T) {
 			t.Errorf("EURUSD=X calls = %d, prices = %d", len(src.callsFor("EURUSD=X")), priceRows(t, pool, "EURUSD=X"))
 		}
 	})
+}
+
+func TestRunPassAfterSave(t *testing.T) {
+	ctx := context.Background()
+	pool := testutil.StartPostgres(t)
+	now := time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
+
+	var mu gosync.Mutex
+	var saved []string
+	hook := func(_ context.Context, instrumentID string) {
+		mu.Lock()
+		saved = append(saved, instrumentID)
+		mu.Unlock()
+	}
+
+	ok := addInstrument(t, pool, "ZZHK", KindStock, "USD")
+	addInstrument(t, pool, "ZZHF", KindStock, "USD")
+	src := &recordingSource{latestAt: now, fail: map[string]error{"ZZHF": errors.New("upstream down")}}
+	if err := RunPass(ctx, pool, src, now, hook); err != nil {
+		t.Fatalf("RunPass: %v", err)
+	}
+	if len(saved) != 1 || saved[0] != ok {
+		t.Fatalf("hook calls = %v, want only %s", saved, ok)
+	}
+
+	saved = nil
+	addInstrument(t, pool, "ZZHR", KindStock, "USD")
+	src = &recordingSource{latestAt: now, fail: map[string]error{"ZZHR": fmt.Errorf("chart: %w", ErrRateLimited)}}
+	if err := RunPass(ctx, pool, src, now, hook); err != nil {
+		t.Fatalf("RunPass: %v", err)
+	}
+	if len(saved) != 0 {
+		t.Errorf("hook calls = %v after a rate limit, want none", saved)
+	}
 }

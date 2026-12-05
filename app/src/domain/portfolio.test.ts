@@ -34,7 +34,13 @@ describe("holding", () => {
     ]);
     expect(result.quantity).toBe(fixed("11"));
     expect(result.cost).toBe(fixed("930.6"));
-    expect(result.realized).toEqual([{ date: "2026-03-05", amount: fixed("79.6") }]);
+    expect(result.realized).toEqual([
+      {
+        date: "2026-03-05",
+        amount: fixed("79.6"),
+        lots: [{ buyDate: "2026-01-05", quantity: fixed("4"), cost: fixed("320.4") }],
+      },
+    ]);
     expect(result.fees).toBe(fixed("1"));
   });
 
@@ -44,7 +50,16 @@ describe("holding", () => {
       trade("b", "buy", "2026-01-06", "3", "20"),
       trade("c", "sell", "2026-01-07", "4", "30", "2"),
     ]);
-    expect(result.realized).toEqual([{ date: "2026-01-07", amount: fixed("58") }]);
+    expect(result.realized).toEqual([
+      {
+        date: "2026-01-07",
+        amount: fixed("58"),
+        lots: [
+          { buyDate: "2026-01-05", quantity: fixed("2"), cost: fixed("20") },
+          { buyDate: "2026-01-06", quantity: fixed("2"), cost: fixed("40") },
+        ],
+      },
+    ]);
     expect(result.quantity).toBe(fixed("1"));
     expect(result.cost).toBe(fixed("20"));
     expect(result.fees).toBe(fixed("2"));
@@ -57,7 +72,9 @@ describe("holding", () => {
     ]);
     expect(result.quantity).toBe(0n);
     expect(result.cost).toBe(0n);
-    expect(result.realized).toEqual([{ date: "2026-01-05", amount: fixed("10") }]);
+    expect(result.realized).toEqual([
+      { date: "2026-01-05", amount: fixed("10"), lots: [{ buyDate: "2026-01-05", quantity: fixed("5"), cost: fixed("50") }] },
+    ]);
   });
 
   it("keeps very small quantities exact", () => {
@@ -253,7 +270,7 @@ type Vector = {
     quantity: string;
     cost: string;
     fees: string;
-    realized: { date: string; amount: string }[];
+    realized: { date: string; amount: string; lots: { buy_date: string; quantity: string; cost: string }[] }[];
     rate: string | null;
     value_app: string | null;
     open_profit_app: string | null;
@@ -276,7 +293,11 @@ describe("shared vectors", () => {
       quantity: fromFixed(result.quantity),
       cost: fromFixed(result.cost),
       fees: fromFixed(result.fees),
-      realized: result.realized.map((r) => ({ date: r.date, amount: fromFixed(r.amount) })),
+      realized: result.realized.map((r) => ({
+        date: r.date,
+        amount: fromFixed(r.amount),
+        lots: r.lots.map((l) => ({ buy_date: l.buyDate, quantity: fromFixed(l.quantity), cost: fromFixed(l.cost) })),
+      })),
       rate: text(rate),
       value_app: text(app(value)),
       open_profit_app: text(app(value === null ? null : value - result.cost)),

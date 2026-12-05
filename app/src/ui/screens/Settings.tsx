@@ -1,4 +1,5 @@
 import { usePowerSync, useQuery } from "@powersync/react";
+import * as Clipboard from "expo-clipboard";
 import { useIsFocused } from "expo-router";
 import { useContext, useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type PressableStateCallbackType } from "react-native";
@@ -7,6 +8,7 @@ import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { saveOverallBudget, updateSettings, type SettingsPatch } from "../../data/mutations";
 import type { DeviceSession, SessionsApi } from "../../data/session";
 import { deleteSyncProblem, EDITABLE_TABLES, type SyncProblem } from "../../data/syncProblems";
+import { newAlertTopic } from "../../domain/ids";
 import { amountInputText, currencySymbol, formatAmount, parseAmount } from "../../domain/money";
 import type { UserSettings } from "../../generated/schema";
 import { APP_LOCK_PREF, LOCK_AFTER_PREF, TABS_POSITION_PREF, useDevicePrefs } from "../../hooks/useDevicePrefs";
@@ -201,6 +203,14 @@ export function Settings({
               onChange={(insights_enabled) => set({ insights_enabled })}
               theme={theme}
             />
+            <SwitchRow
+              testID="alerts-switch"
+              label="Rule alerts"
+              value={settings.alert_topic != null}
+              onChange={(on) => set({ alert_topic: on ? newAlertTopic() : null })}
+              theme={theme}
+            />
+            {settings.alert_topic ? <AlertTopicRow topic={settings.alert_topic} theme={theme} /> : null}
           </GroupedSection>
         ) : null}
 
@@ -500,6 +510,32 @@ function ChoiceRow<T extends string>({
           })
         : null}
     </>
+  );
+}
+
+/** The ntfy topic of the rule alerts, with a button that copies it. */
+function AlertTopicRow({ topic, theme }: { topic: string; theme: ThemeColors }) {
+  return (
+    <View style={[styles.row, { backgroundColor: theme.row, borderBottomColor: theme.line }]}>
+      <View style={styles.label}>
+        <Text allowFontScaling style={[styles.subText, { color: theme.accent }]}>
+          Subscribe to this topic in the ntfy app
+        </Text>
+        <Text allowFontScaling selectable style={[styles.labelText, { color: theme.settingsBlue }]}>
+          {topic}
+        </Text>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Copy topic"
+        onPress={() => void Clipboard.setStringAsync(topic)}
+        style={[styles.action, { borderColor: theme.settingsBlue, marginLeft: 12 }]}
+      >
+        <Text allowFontScaling style={[styles.actionText, { color: theme.settingsBlue }]}>
+          Copy
+        </Text>
+      </Pressable>
+    </View>
   );
 }
 

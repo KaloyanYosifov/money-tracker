@@ -153,13 +153,14 @@ func cutName(name string) string {
 	return string(r)
 }
 
-// readPortfolioData builds the gateway input of one user for the day today.
-func readPortfolioData(ctx context.Context, pool *pgxpool.Pool, userID, today string) (PortfolioInput, error) {
-	in := PortfolioInput{Today: today}
-
-	err := pool.QueryRow(ctx, `SELECT currency_code FROM user_settings WHERE user_id = $1`, userID).Scan(&in.CurrencyCode)
+// ReadInstruments returns the instruments of one user that have trades or
+// swaps, with their closes up to today, and the app currency of the user.
+// An instrument with an unsafe symbol or currency is left out.
+func ReadInstruments(ctx context.Context, pool *pgxpool.Pool, userID, today string) ([]portfolio.Instrument, string, error) {
+	var currency string
+	err := pool.QueryRow(ctx, `SELECT currency_code FROM user_settings WHERE user_id = $1`, userID).Scan(&currency)
 	if err != nil {
-		return in, fmt.Errorf("read settings: %w", err)
+		return nil, "", fmt.Errorf("read settings: %w", err)
 	}
 
 	type instrumentRow struct {
@@ -170,11 +171,11 @@ func readPortfolioData(ctx context.Context, pool *pgxpool.Pool, userID, today st
 		 FROM user_instruments ui JOIN instruments i ON i.id = ui.instrument_id
 		 WHERE ui.user_id = $1 ORDER BY i.symbol`, userID)
 	if err != nil {
-		return in, fmt.Errorf("read instruments: %w", err)
+		return nil, "", fmt.Errorf("read instruments: %w", err)
 	}
 	instruments, err := pgx.CollectRows(rows, pgx.RowToStructByPos[instrumentRow])
 	if err != nil {
-		return in, fmt.Errorf("read instruments: %w", err)
+		return nil, "", fmt.Errorf("read instruments: %w", err)
 	}
 
 	trades := map[string][]portfolio.Trade{}
@@ -182,7 +183,7 @@ func readPortfolioData(ctx context.Context, pool *pgxpool.Pool, userID, today st
 		`SELECT id::text, instrument_id::text, side, date::text, quantity, price, fee
 		 FROM trades WHERE user_id = $1 ORDER BY date, id`, userID)
 	if err != nil {
-		return in, fmt.Errorf("read trades: %w", err)
+		return nil, "", fmt.Errorf("read trades: %w", err)
 	}
 	var instrumentID string
 	var trade portfolio.Trade
@@ -192,14 +193,14 @@ func readPortfolioData(ctx context.Context, pool *pgxpool.Pool, userID, today st
 			return nil
 		})
 	if err != nil {
-		return in, fmt.Errorf("read trades: %w", err)
+		return nil, "", fmt.Errorf("read trades: %w", err)
 	}
 
 	rows, err = pool.Query(ctx,
 		`SELECT id::text, from_instrument_id::text, to_instrument_id::text, date::text, from_quantity, to_quantity, fee, value, to_value
 		 FROM swaps WHERE user_id = $1`, userID)
 	if err != nil {
-		return in, fmt.Errorf("read swaps: %w", err)
+		return nil, "", fmt.Errorf("read swaps: %w", err)
 	}
 	var toInstrumentID string
 	var swap portfolio.Swap
@@ -212,7 +213,7 @@ func readPortfolioData(ctx context.Context, pool *pgxpool.Pool, userID, today st
 			return nil
 		})
 	if err != nil {
-		return in, fmt.Errorf("read swaps: %w", err)
+		return nil, "", fmt.Errorf("read swaps: %w", err)
 	}
 
 	closes := map[string][]portfolio.Close{}
@@ -221,7 +222,7 @@ func readPortfolioData(ctx context.Context, pool *pgxpool.Pool, userID, today st
 		 FROM instrument_prices p JOIN user_instruments ui ON ui.instrument_id = p.instrument_id
 		 WHERE ui.user_id = $1 AND p.date <= $2::date ORDER BY p.date`, userID, today)
 	if err != nil {
-		return in, fmt.Errorf("read closes: %w", err)
+		return nil, "", fmt.Errorf("read closes: %w", err)
 	}
 	var c portfolio.Close
 	_, err = pgx.ForEachRow(rows, []any{&instrumentID, &c.Date, &c.Close}, func() error {
@@ -229,7 +230,7 @@ func readPortfolioData(ctx context.Context, pool *pgxpool.Pool, userID, today st
 		return nil
 	})
 	if err != nil {
-		return in, fmt.Errorf("read closes: %w", err)
+		return nil, "", fmt.Errorf("read closes: %w", err)
 	}
 
 	// The FX pair of a quote currency has the same symbol as fxPair in
@@ -246,19 +247,31 @@ func readPortfolioData(ctx context.Context, pool *pgxpool.Pool, userID, today st
 			continue
 		}
 		if !safeSymbol.MatchString(i.Symbol) || !safeCurrency.MatchString(i.QuoteCurrency) {
-			slog.Warn("portfolio insights instrument skipped", "user_id", userID, "instrument_id", i.ID)
+			slog.Warn("portfolio instrument skipped", "user_id", userID, "instrument_id", i.ID)
 			continue
 		}
 		list = append(list, portfolio.Instrument{
+			ID:            i.ID,
 			Symbol:        i.Symbol,
 			Name:          i.Name,
 			Kind:          i.Kind,
 			QuoteCurrency: i.QuoteCurrency,
 			Trades:        trades[i.ID],
 			Closes:        closes[i.ID],
-			FXCloses:      closes[fxPairs[in.CurrencyCode+i.QuoteCurrency+"=X"]],
+			FXCloses:      closes[fxPairs[currency+i.QuoteCurrency+"=X"]],
 		})
 	}
+	return list, currency, nil
+}
+
+// readPortfolioData builds the gateway input of one user for the day today.
+func readPortfolioData(ctx context.Context, pool *pgxpool.Pool, userID, today string) (PortfolioInput, error) {
+	in := PortfolioInput{Today: today}
+	list, currency, err := ReadInstruments(ctx, pool, userID, today)
+	if err != nil {
+		return in, err
+	}
+	in.CurrencyCode = currency
 	facts := portfolio.BuildFacts(list, in.CurrencyCode, today)
 	digits := portfolio.MinorUnits(in.CurrencyCode)
 
@@ -296,7 +309,7 @@ func readPortfolioData(ctx context.Context, pool *pgxpool.Pool, userID, today st
 	}
 
 	saved := map[string]int64{}
-	rows, err = pool.Query(ctx,
+	rows, err := pool.Query(ctx,
 		`SELECT to_char(date, 'YYYY-MM'),
 		        sum(CASE WHEN type = 'income' THEN amount_minor ELSE -amount_minor END)::bigint
 		 FROM transactions
@@ -341,4 +354,81 @@ func readPortfolioData(ctx context.Context, pool *pgxpool.Pool, userID, today st
 		return in, err
 	}
 	return in, nil
+}
+
+func parsePct(s string) (*big.Int, error) {
+	v, ok := portfolio.ParseFixed(s)
+	if !ok {
+		return nil, fmt.Errorf("bad percent %q", s)
+	}
+	return v, nil
+}
+
+// ReadPlan returns the groups, members and rules of the user as engine
+// input, and the group names by id.
+func ReadPlan(ctx context.Context, pool *pgxpool.Pool, userID string) (portfolio.PlanInput, map[string]string, error) {
+	in := portfolio.PlanInput{Members: map[string]string{}}
+	names := map[string]string{}
+
+	rows, err := pool.Query(ctx,
+		`SELECT id::text, name, target_pct, band_pct, COALESCE(buy_instrument_id::text, ''), sort
+		 FROM portfolio_groups WHERE user_id = $1`, userID)
+	if err != nil {
+		return in, nil, fmt.Errorf("read groups: %w", err)
+	}
+	var g portfolio.PlanGroup
+	var target, band string
+	_, err = pgx.ForEachRow(rows, []any{&g.ID, &g.Name, &target, &band, &g.BuyInstrumentID, &g.Sort}, func() error {
+		t, err := parsePct(target)
+		if err != nil {
+			return err
+		}
+		b, err := parsePct(band)
+		if err != nil {
+			return err
+		}
+		g.TargetPct, g.BandPct = t, b
+		in.Groups = append(in.Groups, g)
+		names[g.ID] = g.Name
+		return nil
+	})
+	if err != nil {
+		return in, nil, fmt.Errorf("read groups: %w", err)
+	}
+
+	rows, err = pool.Query(ctx,
+		`SELECT instrument_id::text, group_id::text FROM portfolio_group_members WHERE user_id = $1`, userID)
+	if err != nil {
+		return in, nil, fmt.Errorf("read members: %w", err)
+	}
+	var instrumentID, groupID string
+	_, err = pgx.ForEachRow(rows, []any{&instrumentID, &groupID}, func() error {
+		in.Members[instrumentID] = groupID
+		return nil
+	})
+	if err != nil {
+		return in, nil, fmt.Errorf("read members: %w", err)
+	}
+
+	rows, err = pool.Query(ctx,
+		`SELECT id::text, kind, COALESCE(group_id::text, ''), threshold_pct, enabled
+		 FROM portfolio_rules WHERE user_id = $1`, userID)
+	if err != nil {
+		return in, nil, fmt.Errorf("read rules: %w", err)
+	}
+	var r portfolio.PlanRule
+	var threshold string
+	_, err = pgx.ForEachRow(rows, []any{&r.ID, &r.Kind, &r.GroupID, &threshold, &r.Enabled}, func() error {
+		v, err := parsePct(threshold)
+		if err != nil {
+			return err
+		}
+		r.ThresholdPct = v
+		in.Rules = append(in.Rules, r)
+		return nil
+	})
+	if err != nil {
+		return in, nil, fmt.Errorf("read rules: %w", err)
+	}
+	return in, names, nil
 }

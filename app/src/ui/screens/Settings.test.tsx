@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 
 import { createTestDatabase, loadFixture, type TestDatabase } from "../../../test/sqlite";
 import * as mutations from "../../data/mutations";
+import * as ids from "../../domain/ids";
 import type { Shortcuts } from "../../hooks/useShortcuts";
 import { SessionsScreen, Settings, SyncProblemsScreen, type SessionsApi } from "./Settings";
 
@@ -37,6 +38,11 @@ const mockEnrolledLevel = jest.fn();
 jest.mock("expo-local-authentication", () => ({
   SecurityLevel: { NONE: 0, SECRET: 1 },
   getEnrolledLevelAsync: () => mockEnrolledLevel(),
+}));
+
+const mockSetString = jest.fn();
+jest.mock("expo-clipboard", () => ({
+  setStringAsync: (text: string) => mockSetString(text),
 }));
 
 jest.mock("../../auth/AuthProvider", () => ({
@@ -235,6 +241,44 @@ describe("Settings", () => {
     await renderSettings("web");
 
     expect(screen.getByRole("switch", { name: "AI Insights" }).props.value).toBe(true);
+  });
+
+  it("turns Rule alerts on with a new topic and off again", async () => {
+    const topic = "mt_0123456789abcdef0123456789abcdef";
+    const topicSpy = jest.spyOn(ids, "newAlertTopic").mockReturnValue(topic);
+    const spy = jest.spyOn(mutations, "updateSettings");
+    try {
+      const first = await renderSettings("ios");
+
+      const alerts = screen.getByRole("switch", { name: "Rule alerts" });
+      expect(alerts.props.value).toBe(false);
+      expect(screen.queryByText("Subscribe to this topic in the ntfy app")).toBeNull();
+
+      await fireEvent(alerts, "valueChange", true);
+
+      expect(spy).toHaveBeenCalledWith(expect.anything(), { alert_topic: topic });
+      await waitFor(() => expect(settingsRow().alert_topic).toBe(topic));
+
+      // The useQuery mock does not watch the table, so render the saved row again.
+      await first.unmount();
+      const second = await renderSettings("ios");
+      expect(screen.getByRole("switch", { name: "Rule alerts" }).props.value).toBe(true);
+      expect(screen.getByText("Subscribe to this topic in the ntfy app")).toBeTruthy();
+      expect(screen.getByText(topic)).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Copy topic" }));
+      expect(mockSetString).toHaveBeenCalledWith(topic);
+
+      await fireEvent(screen.getByRole("switch", { name: "Rule alerts" }), "valueChange", false);
+
+      expect(spy).toHaveBeenCalledWith(expect.anything(), { alert_topic: null });
+      await waitFor(() => expect(settingsRow().alert_topic).toBeNull());
+      await second.unmount();
+      await renderSettings("ios");
+      expect(screen.queryByText("Subscribe to this topic in the ntfy app")).toBeNull();
+    } finally {
+      spy.mockRestore();
+      topicSpy.mockRestore();
+    }
   });
 
   it("turns Budget Mode on", async () => {

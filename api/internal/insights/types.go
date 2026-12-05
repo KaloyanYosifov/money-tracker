@@ -14,12 +14,16 @@ const (
 	KindTip           = "tip"
 	KindBudget        = "budget"
 	KindRecurringRule = "recurring_rule"
+	KindTrade         = "trade"
+	KindTargetChange  = "target_change"
+	KindRuleChange    = "rule_change"
 )
 
 // Card sources. The run that wrote a card or a memory.
 const (
 	SourceSpending  = "spending"
 	SourcePortfolio = "portfolio"
+	SourceAdvisor   = "advisor"
 )
 
 // Card is one suggestion from the daily or the portfolio run. Action is the raw JSON of a

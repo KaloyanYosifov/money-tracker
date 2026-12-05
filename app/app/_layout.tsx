@@ -134,6 +134,10 @@ function AuthGate({ db }: { db: AppDatabase }) {
                     <Stack.Screen name="instrument/add" options={{ presentation: FORM_PRESENTATION }} />
                     <Stack.Screen name="trade/[id]" options={{ presentation: FORM_PRESENTATION }} />
                     <Stack.Screen name="swap/[id]" options={{ presentation: FORM_PRESENTATION }} />
+                    <Stack.Screen name="plan" options={{ presentation: PAGE_PRESENTATION }} />
+                    <Stack.Screen name="plan/group/[id]" options={{ presentation: FORM_PRESENTATION }} />
+                    <Stack.Screen name="plan/rule/[id]" options={{ presentation: FORM_PRESENTATION }} />
+                    <Stack.Screen name="plan/check" options={{ presentation: FORM_PRESENTATION }} />
                     <Stack.Screen name="settings" options={{ presentation: PAGE_PRESENTATION }} />
                     <Stack.Screen name="sessions" options={{ presentation: PAGE_PRESENTATION }} />
                     <Stack.Screen name="sync-problems" options={{ presentation: PAGE_PRESENTATION }} />
@@ -158,7 +162,7 @@ function AuthGate({ db }: { db: AppDatabase }) {
 }
 
 // The screens that show as a card above the pages in the browser.
-const CARD_PAGES = new Set(["/settings", "/sessions", "/sync-problems"]);
+const CARD_PAGES = new Set(["/plan", "/settings", "/sessions", "/sync-problems"]);
 
 /**
  * A browser load or reload of a card page has no pages below it, so the card shows

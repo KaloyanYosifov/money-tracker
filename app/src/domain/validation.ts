@@ -1,4 +1,4 @@
-import type { Category, RecurringRule, Trade, Transaction } from "../generated/schema";
+import type { Category, PortfolioRule, RecurringRule, Trade, Transaction } from "../generated/schema";
 import { MAX_AMOUNT_MINOR } from "./money";
 
 // The same rules as the JSON Schemas and the API apply rules. Mutations and
@@ -98,6 +98,23 @@ export interface SwapInput {
   value: string;
   to_value: string;
   note?: string | null;
+}
+
+/** Percent fields are the text of the form. validateGroup checks them after normalizeDecimal. */
+export interface GroupInput {
+  id?: string;
+  name: string;
+  target_pct: string;
+  band_pct: string;
+  buy_instrument_id?: string | null;
+}
+
+export interface RuleInput {
+  id?: string;
+  kind: PortfolioRule["kind"];
+  group_id?: string | null;
+  threshold_pct: string;
+  enabled: boolean;
 }
 
 const transactionTypes: readonly string[] = ["expense", "income", "transfer"];
@@ -239,5 +256,32 @@ export function validateSwap(input: SwapInput): FieldError[] {
   checkDecimal(errors, "to_value", input.to_value, true);
   checkDecimal(errors, "fee", input.fee, false);
   checkText(errors, "note", input.note, 0, 200);
+  return errors;
+}
+
+const percentPattern = /^\d{1,3}(\.\d{1,2})?$/;
+const ruleKinds: readonly string[] = ["max_position_pct", "max_group_pct", "max_trade_pct", "stop_loss_pct"];
+
+// A percent from 0 to 100 with at most 2 decimals. With positive, 0 is out of range.
+function checkPercent(errors: FieldError[], field: string, value: string, positive: boolean) {
+  if (!percentPattern.test(value)) errors.push({ field, code: "invalid" });
+  else if (Number(value) > 100 || (positive && Number(value) === 0)) errors.push({ field, code: "out_of_range" });
+}
+
+/** Checks a plan group with normalized percents. */
+export function validateGroup(input: GroupInput): FieldError[] {
+  const errors: FieldError[] = [];
+  checkText(errors, "name", input.name, 1, 60);
+  checkPercent(errors, "target_pct", input.target_pct, false);
+  checkPercent(errors, "band_pct", input.band_pct, false);
+  return errors;
+}
+
+/** Checks a plan rule with a normalized threshold. */
+export function validateRule(input: RuleInput): FieldError[] {
+  const errors: FieldError[] = [];
+  if (!ruleKinds.includes(input.kind)) errors.push({ field: "kind", code: "invalid" });
+  if (input.kind === "max_group_pct" && !input.group_id) errors.push({ field: "group_id", code: "required" });
+  checkPercent(errors, "threshold_pct", input.threshold_pct, true);
   return errors;
 }

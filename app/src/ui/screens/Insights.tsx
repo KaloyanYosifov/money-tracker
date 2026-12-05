@@ -4,6 +4,21 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 
 import {
+  acceptRuleChange,
+  acceptTargetChange,
+  advisorRunState,
+  markTradeDone,
+  parseAdvisorAction,
+  runAdvisor,
+  useAdvisorRun,
+  useLastAdvisorDone,
+  visibleAdvisorCards,
+  type AdvisorRunRow,
+  type RuleChangeAction,
+  type TargetChangeAction,
+  type TradeAction,
+} from "../../data/advisor";
+import {
   acceptBudgetCard,
   acceptRecurringCard,
   askQuestion,
@@ -21,6 +36,8 @@ import {
   type RecurringAction,
 } from "../../data/insights";
 import type { FieldError } from "../../data/mutations";
+import { usePlan, type GroupRow, type RuleRow } from "../../data/plan";
+import { toFixed } from "../../domain/decimal";
 import { amountInputText, formatAmount, parseAmount } from "../../domain/money";
 import { today as localToday } from "../../domain/period";
 import type { Account, Category, UserSettings } from "../../generated/schema";
@@ -31,26 +48,83 @@ import { SelectField } from "../components/SelectField";
 import { useCloseWithOverlays } from "../overlays";
 import type { ThemeColors } from "../theme";
 import { FormField, formStyles, keyboardAppearance, useScreenSettings } from "./manage";
+import { pctText, ruleText } from "./Plan";
+import { formatApp } from "./Portfolio";
 
 const KIND_LABEL: Record<InsightCard["kind"], string> = {
   tip: "Tip",
   budget: "Budget",
   recurring_rule: "Recurring rule",
+  trade: "Trade",
+  target_change: "Target change",
+  rule_change: "Rule change",
 };
 
 const ACCEPT_LABEL: Partial<Record<InsightCard["kind"], string>> = {
   budget: "Set budget",
   recurring_rule: "Add recurring rule",
+  trade: "Done",
+  target_change: "Accept",
+  rule_change: "Accept",
 };
+
+const ADVISOR_DISCLAIMER = "These suggestions come from an AI. They are not financial advice. Check each one before you trade.";
 
 function capitalized(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+function whenText(at: string | Date): string {
+  return new Date(at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
 function lastRunText(last: string | null): string {
   if (!last) return "No run yet";
-  const when = new Date(last).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-  return `Updated ${when}`;
+  return `Updated ${whenText(last)}`;
+}
+
+/** The line under the Run now button about the newest run, or null. */
+function advisorStatus(run: AdvisorRunRow | null): string | null {
+  if (!run) return null;
+  if (run.status === "pending") return "The advisor is running.";
+  if (run.status === "failed") return run.error ?? "The run failed.";
+  return run.cards_written === 0 ? "No valid suggestions this week." : null;
+}
+
+function fixedOrZero(text: string): bigint {
+  return toFixed(text) ?? 0n;
+}
+
+/** The values of an advisor card: the trade, or the old and the new targets or rule. */
+function advisorDetail(
+  card: InsightCard,
+  symbols: Map<string, string>,
+  groups: GroupRow[],
+  rules: RuleRow[],
+  currency: string,
+): string | null {
+  const action = parseAdvisorAction(card);
+  if (!action) return null;
+  const groupName = (id: string | null) => (id ? (groups.find((g) => g.id === id)?.name ?? "?") : undefined);
+  if (card.kind === "trade") {
+    const trade = action as TradeAction;
+    return `${capitalized(trade.side)} ${symbols.get(trade.instrument_id) ?? "?"} · ${formatApp(fixedOrZero(trade.amount_app), currency)}`;
+  }
+  if (card.kind === "target_change") {
+    return (action as TargetChangeAction).targets
+      .map((t) => {
+        const group = groups.find((g) => g.id === t.group_id);
+        const old = group ? pctText(fixedOrZero(group.target_pct)) : "?";
+        return `${group?.name ?? "?"}: ${old} → ${pctText(fixedOrZero(t.target_pct))}`;
+      })
+      .join("\n");
+  }
+  const rule = action as RuleChangeAction;
+  const next = `${ruleText(rule.kind, fixedOrZero(rule.threshold_pct), groupName(rule.group_id))}${rule.enabled ? "" : " (off)"}`;
+  const old = rule.rule_id ? rules.find((r) => r.id === rule.rule_id) : undefined;
+  if (!old) return `New rule: ${next}`;
+  const was = `${ruleText(old.kind, fixedOrZero(old.threshold_pct), groupName(old.group_id))}${old.enabled ? "" : " (off)"}`;
+  return `${was} → ${next}`;
 }
 
 function errorText(errors: FieldError[]): string {
@@ -84,10 +158,12 @@ function answerCard(question: InsightQuestionRow): InsightCard | null {
 
 type Props = {
   today?: string;
+  /** The time for the 6-hour wait of the advisor. Tests pass a fixed time. */
+  now?: Date;
 };
 
 /** The AI Insights page: the suggestions of the daily run, the weekly portfolio suggestions, and questions about a category. */
-export function InsightsScreen({ today = localToday() }: Props) {
+export function InsightsScreen({ today = localToday(), now }: Props) {
   const db = usePowerSync();
   const { settings, theme } = useScreenSettings();
   const currency = settings?.currency_code ?? "EUR";
@@ -96,6 +172,12 @@ export function InsightsScreen({ today = localToday() }: Props) {
   const portfolioCards = useOpenCards("portfolio").data;
   const portfolioLastRun = useLastRunTime("portfolio");
   const hasTrades = useHasTrades(today);
+  const advisorCards = useOpenCards("advisor").data;
+  const advisorRun = useAdvisorRun();
+  const lastAdvisorDone = useLastAdvisorDone();
+  const plan = usePlan();
+  const instruments = useQuery<{ id: string; symbol: string }>("SELECT id, symbol FROM instruments").data;
+  const [advisorNotice, setAdvisorNotice] = useState<string | null>(null);
   const categories = useQuery<Category>("SELECT * FROM categories ORDER BY type, sort_order, name").data;
   const accounts = useQuery<Account>("SELECT * FROM accounts WHERE archived_at IS NULL ORDER BY sort_order, name").data;
   const [categoryId, setCategoryId] = useState<string | null>(null);
@@ -119,6 +201,26 @@ export function InsightsScreen({ today = localToday() }: Props) {
       const error = result.errors[0];
       setAskError(error?.message ?? (error?.code === "too_long" ? "Too long" : "Required"));
     }
+  }
+
+  const symbols = new Map(instruments.map((i) => [i.id, i.symbol]));
+  const shownAdvisorCards = visibleAdvisorCards(advisorCards, plan.input);
+  const runState = advisorRunState(advisorRun, lastAdvisorDone, now ?? new Date());
+  const status = advisorStatus(advisorRun);
+
+  async function runNow() {
+    const result = await runAdvisor(db, now ?? new Date());
+    setAdvisorNotice(result.ok ? null : result.error);
+  }
+
+  async function acceptAdvisor(card: InsightCard) {
+    if (card.kind === "trade") {
+      await markTradeDone(db, card.id);
+      return;
+    }
+    const result = card.kind === "target_change" ? await acceptTargetChange(db, card) : await acceptRuleChange(db, card);
+    if ("outOfDate" in result) setAdvisorNotice("The suggestion no longer matches your data, so it is dismissed.");
+    else setAdvisorNotice(result.ok ? null : "Check the values");
   }
 
   function closeSheet(result: AcceptResult) {
@@ -162,6 +264,52 @@ export function InsightsScreen({ today = localToday() }: Props) {
             emptyText="No portfolio suggestions yet. They come each Monday."
             theme={theme}
             onDismiss={(id) => void dismissCard(db, id)}
+          />
+        </GroupedSection>
+      ) : null}
+
+      {hasTrades || advisorCards.length > 0 || advisorRun ? (
+        <GroupedSection title="Advisor" theme={theme}>
+          <Text allowFontScaling style={[styles.lastRun, { color: theme.accent }]}>
+            {ADVISOR_DISCLAIMER}
+          </Text>
+          {status ? (
+            <Text
+              allowFontScaling
+              testID="advisor-status"
+              style={[styles.lastRun, { color: advisorRun?.status === "failed" ? theme.listRed : theme.ink }]}
+            >
+              {status}
+            </Text>
+          ) : null}
+          {advisorNotice ? (
+            <Text allowFontScaling style={[styles.notice, { backgroundColor: theme.carryOver, color: theme.ink }]}>
+              {advisorNotice}
+            </Text>
+          ) : null}
+          <View style={[styles.buttons, styles.runRow]}>
+            {runState.nextAt ? (
+              <Text allowFontScaling testID="advisor-next" style={[styles.next, { color: theme.accent }]}>
+                {`Next run possible at ${whenText(runState.nextAt)}`}
+              </Text>
+            ) : null}
+            <Button
+              label="Run now"
+              primary
+              disabled={runState.pending || runState.nextAt !== null}
+              theme={theme}
+              onPress={() => void runNow()}
+            />
+          </View>
+          <CardList
+            testID="insights-advisor"
+            cards={shownAdvisorCards}
+            emptyText="No advisor suggestions yet."
+            theme={theme}
+            onDismiss={(id) => void dismissCard(db, id)}
+            onAccept={(card) => void acceptAdvisor(card)}
+            hasAction={(card) => parseAdvisorAction(card) !== null}
+            detail={(card) => advisorDetail(card, symbols, plan.groups, plan.rules, currency)}
           />
         </GroupedSection>
       ) : null}
@@ -398,9 +546,13 @@ type CardListProps = {
   theme: ThemeColors;
   onDismiss: (id: string) => void;
   onAccept?: (card: InsightCard) => void;
+  /** Whether the card has an action to accept. The default reads the budget and recurring rule actions. */
+  hasAction?: (card: InsightCard) => boolean;
+  /** A line with the values of the action, under the body. */
+  detail?: (card: InsightCard) => string | null;
 };
 
-function CardList({ testID, cards, emptyText, theme, onDismiss, onAccept }: CardListProps) {
+function CardList({ testID, cards, emptyText, theme, onDismiss, onAccept, hasAction = (c) => parseAction(c) !== null, detail }: CardListProps) {
   return (
     <View testID={testID}>
       {cards.length === 0 ? (
@@ -409,7 +561,8 @@ function CardList({ testID, cards, emptyText, theme, onDismiss, onAccept }: Card
         </Text>
       ) : (
         cards.map((card) => {
-          const acceptLabel = onAccept && parseAction(card) ? ACCEPT_LABEL[card.kind] : undefined;
+          const acceptLabel = onAccept && hasAction(card) ? ACCEPT_LABEL[card.kind] : undefined;
+          const detailText = detail?.(card) ?? null;
           return (
             <View key={card.id} testID={`insight-card-${card.id}`} style={[styles.card, { borderColor: theme.line, backgroundColor: theme.paper }]}>
               <Text allowFontScaling style={[styles.kind, { color: theme.accent }]}>
@@ -421,6 +574,11 @@ function CardList({ testID, cards, emptyText, theme, onDismiss, onAccept }: Card
               <Text allowFontScaling style={[styles.body, { color: theme.ink }]}>
                 {card.body}
               </Text>
+              {detailText ? (
+                <Text allowFontScaling testID="advisor-detail" style={[styles.detail, { color: theme.ink }]}>
+                  {detailText}
+                </Text>
+              ) : null}
               <View style={styles.buttons}>
                 <Button label="Dismiss" theme={theme} onPress={() => onDismiss(card.id)} />
                 {acceptLabel ? <Button label={acceptLabel} primary theme={theme} onPress={() => onAccept?.(card)} /> : null}
@@ -527,6 +685,20 @@ const styles = StyleSheet.create({
   },
   dim: {
     opacity: 0.6,
+  },
+  detail: {
+    fontSize: 13.5,
+    lineHeight: 19,
+    fontWeight: "600",
+    marginTop: 6,
+  },
+  runRow: {
+    alignItems: "center",
+    paddingHorizontal: 12,
+  },
+  next: {
+    fontSize: 12,
+    flexShrink: 1,
   },
   ask: {
     padding: 12,

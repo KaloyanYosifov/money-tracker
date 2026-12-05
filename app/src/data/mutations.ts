@@ -9,21 +9,35 @@ import {
   normalizeDecimal,
   validateAccount,
   validateCategory,
+  validateGroup,
   validateRecurringRule,
+  validateRule,
   validateSwap,
   validateTrade,
   validateTransaction,
   type AccountInput,
   type CategoryInput,
   type FieldError,
+  type GroupInput,
   type RecurringRuleInput,
+  type RuleInput,
   type SwapInput,
   type TradeInput,
   type TransactionInput,
 } from "../domain/validation";
 import { generateDue } from "./recurringGenerator";
 
-export type { AccountInput, CategoryInput, FieldError, RecurringRuleInput, SwapInput, TradeInput, TransactionInput };
+export type {
+  AccountInput,
+  CategoryInput,
+  FieldError,
+  GroupInput,
+  RecurringRuleInput,
+  RuleInput,
+  SwapInput,
+  TradeInput,
+  TransactionInput,
+};
 
 // The part of the PowerSync database that the mutations use. The test helper
 // implements it over better-sqlite3.
@@ -460,7 +474,100 @@ const settingsColumns: readonly string[] = [
   "summary_font",
   "icon_style",
   "insights_enabled",
+  "alert_topic",
 ];
+
+/** Inserts a plan group, or updates the changed columns when input.id exists. New groups go last. */
+export function saveGroup(db: MutationDb, input: GroupInput): Promise<SaveResult> {
+  return db.writeTransaction(async (tx) => {
+    const group: GroupInput = {
+      ...input,
+      target_pct: normalizeDecimal(input.target_pct),
+      band_pct: normalizeDecimal(input.band_pct),
+    };
+    const errors = validateGroup(group);
+    const buyId = group.buy_instrument_id ?? null;
+    if (buyId && !(await tx.getOptional("SELECT id FROM instruments WHERE id = ?", [buyId]))) {
+      errors.push({ field: "buy_instrument_id", code: "invalid_reference" });
+    }
+    if (errors.length > 0) return fail(errors);
+
+    const values: Row = { name: group.name, target_pct: group.target_pct, band_pct: group.band_pct, buy_instrument_id: buyId };
+    const id = await write(tx, "portfolio_groups", group.id, values, async () => {
+      const next = await tx.getOptional<{ next: number }>("SELECT COALESCE(MAX(sort) + 1, 0) AS next FROM portfolio_groups");
+      return { user_id: (await currentSettings(tx)).user_id, sort: next?.next ?? 0 };
+    });
+    return { ok: true, id };
+  });
+}
+
+/**
+ * Makes instrumentIds the members of the group. An asset is in one group at
+ * most, so its row in another group is deleted. Rows that stay are kept.
+ */
+export function setGroupMembers(db: MutationDb, groupId: string, instrumentIds: string[]): Promise<void> {
+  return db.writeTransaction(async (tx) => {
+    const wanted = new Set(instrumentIds);
+    const rows = await tx.getAll<{ id: string; instrument_id: string; group_id: string }>(
+      "SELECT id, instrument_id, group_id FROM portfolio_group_members",
+    );
+    const kept = new Set<string>();
+    for (const row of rows) {
+      if (row.group_id === groupId && wanted.has(row.instrument_id)) kept.add(row.instrument_id);
+      else if (row.group_id === groupId || wanted.has(row.instrument_id)) {
+        await tx.execute("DELETE FROM portfolio_group_members WHERE id = ?", [row.id]);
+      }
+    }
+    const userId = (await currentSettings(tx)).user_id;
+    for (const instrumentId of wanted) {
+      if (kept.has(instrumentId)) continue;
+      await tx.execute("INSERT INTO portfolio_group_members (id, user_id, instrument_id, group_id) VALUES (?, ?, ?, ?)", [
+        newId(),
+        userId,
+        instrumentId,
+        groupId,
+      ]);
+    }
+  });
+}
+
+/** Deletes a group with its member rows and rules. The server cascades too, but the local rows must go now. */
+export function deleteGroup(db: MutationDb, id: string): Promise<SaveResult> {
+  return db.writeTransaction(async (tx) => {
+    await tx.execute("DELETE FROM portfolio_group_members WHERE group_id = ?", [id]);
+    await tx.execute("DELETE FROM portfolio_rules WHERE group_id = ?", [id]);
+    await tx.execute("DELETE FROM portfolio_groups WHERE id = ?", [id]);
+    return { ok: true, id };
+  });
+}
+
+/** Inserts a plan rule, or updates the changed columns when input.id exists. */
+export function saveRule(db: MutationDb, input: RuleInput): Promise<SaveResult> {
+  return db.writeTransaction(async (tx) => {
+    const rule: RuleInput = { ...input, threshold_pct: normalizeDecimal(input.threshold_pct) };
+    const errors = validateRule(rule);
+    const groupId = rule.group_id ?? null;
+    if (groupId && !errors.some((e) => e.field === "group_id")) {
+      if (!(await tx.getOptional("SELECT id FROM portfolio_groups WHERE id = ?", [groupId]))) {
+        errors.push({ field: "group_id", code: "invalid_reference" });
+      }
+    }
+    if (errors.length > 0) return fail(errors);
+
+    const values: Row = { kind: rule.kind, group_id: groupId, threshold_pct: rule.threshold_pct, enabled: rule.enabled ? 1 : 0 };
+    const id = await write(tx, "portfolio_rules", rule.id, values, async () => ({
+      user_id: (await currentSettings(tx)).user_id,
+    }));
+    return { ok: true, id };
+  });
+}
+
+export function deleteRule(db: MutationDb, id: string): Promise<SaveResult> {
+  return db.writeTransaction(async (tx) => {
+    await tx.execute("DELETE FROM portfolio_rules WHERE id = ?", [id]);
+    return { ok: true, id };
+  });
+}
 
 /** Updates the changed columns of the one user_settings row. Booleans are stored as 0 or 1. */
 export function updateSettings(db: MutationDb, patch: SettingsPatch): Promise<void> {

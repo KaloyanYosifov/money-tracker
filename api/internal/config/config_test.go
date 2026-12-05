@@ -216,6 +216,32 @@ func TestLoadPricesSettings(t *testing.T) {
 	}
 }
 
+func TestLoadNtfy(t *testing.T) {
+	env, _, _ := validEnv(t)
+	cfg, err := Load(envFunc(env))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.NtfyURL != "https://ntfy.sh" || cfg.NtfyToken != "" {
+		t.Errorf("NtfyURL = %q, NtfyToken = %q, want the defaults", cfg.NtfyURL, cfg.NtfyToken)
+	}
+
+	env["NTFY_URL"] = "http://ntfy.local:8080"
+	env["NTFY_TOKEN"] = "tk_example"
+	cfg, err = Load(envFunc(env))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.NtfyURL != "http://ntfy.local:8080" || cfg.NtfyToken != "tk_example" {
+		t.Errorf("NtfyURL = %q, NtfyToken = %q", cfg.NtfyURL, cfg.NtfyToken)
+	}
+
+	env["NTFY_URL"] = "ntfy.local"
+	if _, err := Load(envFunc(env)); err == nil || !strings.Contains(err.Error(), "NTFY_URL") {
+		t.Fatalf("err = %v, want an error that names NTFY_URL", err)
+	}
+}
+
 func TestLoadRejectsInvalidPrices(t *testing.T) {
 	cases := []struct{ name, value string }{
 		{"PRICES_ENABLED", "maybe"},

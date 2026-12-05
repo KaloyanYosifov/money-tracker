@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useQuery } from "@powersync/react";
 
 import type { Instrument, InstrumentPrice, Swap, Trade as TradeRecord } from "../generated/schema";
-import { mul, toFixed } from "../domain/decimal";
+import { SCALE, mul, toFixed } from "../domain/decimal";
 import { today as localToday } from "../domain/period";
 import { holding, rateOn, sortTrades, swapLegs, toApp, valueSeries, type Close, type Trade } from "../domain/portfolio";
 import type { SqlRunner } from "./mutations";
@@ -61,6 +61,8 @@ export interface PortfolioHolding {
   openProfit: bigint | null;
   realized: bigint;
   app: AppAmounts;
+  /** Quote units for one app unit today. Null when no FX rate exists. */
+  rate: bigint | null;
   lastFetchedAt: string | null;
   failed: boolean;
   prices: { date: string; close: bigint }[];
@@ -146,6 +148,7 @@ function summarize(rows: PortfolioRows, instrument: InstrumentRow, appCurrency: 
       openProfit: toAppNow(openProfit),
       realized: realizedApp.some((r) => r === null) ? null : sum(realizedApp as bigint[]),
     },
+    rate: quoteCurrency === appCurrency ? SCALE : rate,
     lastFetchedAt: instrument.last_fetched_at,
     failed: instrument.failed_at !== null,
     prices: closes.map((c) => ({ date: c.date, close: fixed(c.close) })),

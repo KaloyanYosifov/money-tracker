@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "portfolio_rule.schema.json",
+  "title": "PortfolioRule",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "user_id", "kind", "threshold_pct", "enabled"],
+  "properties": {
+    "id": { "type": "string", "format": "uuid" },
+    "user_id": { "type": "string", "format": "uuid" },
+    "kind": { "type": "string", "enum": ["max_position_pct", "max_group_pct", "max_trade_pct", "stop_loss_pct"] },
+    "group_id": { "type": ["string", "null"], "format": "uuid" },
+    "threshold_pct": {
+      "type": "string",
+      "pattern": "^(100(\\.0{1,2})?|\\d{1,2}(\\.\\d{1,2})?)$",
+      "not": { "pattern": "^0+$" },
+      "description": "Greater than 0. The server also rejects a zero with a fraction, such as 0.00."
+    },
+    "enabled": { "type": "boolean" },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "readOnly": true,
+      "description": "Set by the server."
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "readOnly": true,
+      "description": "Set by the server."
+    }
+  }
+}

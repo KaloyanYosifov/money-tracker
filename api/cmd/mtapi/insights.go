@@ -17,7 +17,7 @@ import (
 )
 
 const insightsUsage = `usage:
-  mtapi insights run [--date YYYY-MM-DD] [--portfolio]`
+  mtapi insights run [--date YYYY-MM-DD] [--portfolio] [--advisor]`
 
 // insightsCmd runs an insights subcommand. It reads DATABASE_URL and
 // AI_BASE_URL. The name is not insights, so that main.go can import the
@@ -29,10 +29,11 @@ func insightsCmd(args []string, logger *slog.Logger) error {
 	fs := flag.NewFlagSet("insights run", flag.ContinueOnError)
 	date := fs.String("date", time.Now().Format(time.DateOnly), "the day of the run")
 	portfolioOnly := fs.Bool("portfolio", false, "run only the weekly portfolio insights")
+	advisorOnly := fs.Bool("advisor", false, "only enqueue the weekly advisor runs")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
-	spending, portfolio, err := insightsPlan(*date, *portfolioOnly)
+	runs, err := insightsPlan(*date, *portfolioOnly, *advisorOnly)
 	if err != nil {
 		return err
 	}
@@ -41,8 +42,9 @@ func insightsCmd(args []string, logger *slog.Logger) error {
 	if dbURL == "" {
 		return errors.New("DATABASE_URL is required")
 	}
+	// The advisor enqueue only writes rows; the worker in mtapi serve calls the AI.
 	aiURL := strings.TrimSpace(os.Getenv("AI_BASE_URL"))
-	if aiURL == "" {
+	if aiURL == "" && (runs.spending || runs.portfolio) {
 		return errors.New("AI_BASE_URL is required")
 	}
 
@@ -57,37 +59,54 @@ func insightsCmd(args []string, logger *slog.Logger) error {
 	// insights.Run logs through the default logger.
 	slog.SetDefault(logger)
 	client := aiclient.New(aiURL, nil)
-	return runInsights(spending, portfolio,
+	return runInsights(runs,
 		func() error { return insights.Run(ctx, pool, client, *date) },
-		func() error { return insights.RunPortfolio(ctx, pool, client, *date) })
+		func() error { return insights.RunPortfolio(ctx, pool, client, *date) },
+		func() error {
+			n, err := insights.EnqueueAdvisor(ctx, pool, *date)
+			if err == nil {
+				slog.Info("advisor runs enqueued", "count", n)
+			}
+			return err
+		})
 }
 
 // runInsights runs the planned parts. An auth error of the spending run
-// stops before the portfolio run.
-func runInsights(spending, portfolio bool, runSpending, runPortfolio func() error) error {
+// stops before the portfolio run and the advisor enqueue.
+func runInsights(runs insightsRuns, runSpending, runPortfolio, runAdvisor func() error) error {
 	var errs []error
-	if spending {
+	if runs.spending {
 		err := runSpending()
 		if errors.Is(err, aiclient.ErrAuth) {
 			return err
 		}
 		errs = append(errs, err)
 	}
-	if portfolio {
+	if runs.portfolio {
 		errs = append(errs, runPortfolio())
+	}
+	if runs.advisor {
+		errs = append(errs, runAdvisor())
 	}
 	return errors.Join(errs...)
 }
 
-// insightsPlan returns which runs to do on date. The spending run is daily
-// and the portfolio run is on Mondays. portfolioOnly runs only the portfolio.
-func insightsPlan(date string, portfolioOnly bool) (spending, portfolio bool, err error) {
+// insightsRuns are the parts of one insights run.
+type insightsRuns struct {
+	spending, portfolio, advisor bool
+}
+
+// insightsPlan returns which runs to do on date. The spending run is daily.
+// The portfolio run and the advisor enqueue are on Mondays. portfolioOnly
+// and advisorOnly run only those parts.
+func insightsPlan(date string, portfolioOnly, advisorOnly bool) (insightsRuns, error) {
 	day, err := time.Parse(time.DateOnly, date)
 	if err != nil {
-		return false, false, err
+		return insightsRuns{}, err
 	}
-	if portfolioOnly {
-		return false, true, nil
+	if portfolioOnly || advisorOnly {
+		return insightsRuns{portfolio: portfolioOnly, advisor: advisorOnly}, nil
 	}
-	return true, day.Weekday() == time.Monday, nil
+	monday := day.Weekday() == time.Monday
+	return insightsRuns{spending: true, portfolio: monday, advisor: monday}, nil
 }

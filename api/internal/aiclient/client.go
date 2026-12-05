@@ -21,6 +21,10 @@ import (
 // 3 minutes for a task, and a request can wait in its queue first.
 const DefaultTimeout = 5 * time.Minute
 
+// DefaultNewsTimeout is the time limit of a portfolio_news call. The gateway
+// gives that task 4 minutes, plus the same queue wait as other calls.
+const DefaultNewsTimeout = 6 * time.Minute
+
 // The gateway failures that a caller handles. Other failures are generic
 // errors.
 var (
@@ -60,12 +64,27 @@ type CategoryQuestionResult struct {
 	Action json.RawMessage `json:"action,omitempty"`
 }
 
-// Client calls the gateway. Timeout limits each call; New sets it to
-// DefaultTimeout.
+// NewsItem is one news item of the portfolio_news task.
+type NewsItem struct {
+	Symbol   string `json:"symbol"`
+	Headline string `json:"headline"`
+	Summary  string `json:"summary"`
+	Date     string `json:"date"`
+	URL      string `json:"url"`
+}
+
+// PortfolioNewsResult is the output of the portfolio_news task.
+type PortfolioNewsResult struct {
+	Items []NewsItem `json:"items"`
+}
+
+// Client calls the gateway. Timeout limits each call and NewsTimeout limits a
+// portfolio_news call; New sets them to DefaultTimeout and DefaultNewsTimeout.
 type Client struct {
-	baseURL string
-	http    *http.Client
-	Timeout time.Duration
+	baseURL     string
+	http        *http.Client
+	Timeout     time.Duration
+	NewsTimeout time.Duration
 }
 
 // New returns a client for the gateway at baseURL. A nil httpClient uses
@@ -74,7 +93,7 @@ func New(baseURL string, httpClient *http.Client) *Client {
 	if httpClient == nil {
 		httpClient = http.DefaultClient
 	}
-	return &Client{baseURL: strings.TrimRight(baseURL, "/"), http: httpClient, Timeout: DefaultTimeout}
+	return &Client{baseURL: strings.TrimRight(baseURL, "/"), http: httpClient, Timeout: DefaultTimeout, NewsTimeout: DefaultNewsTimeout}
 }
 
 // DailyInsights runs the daily_insights task. input is sent as the JSON body.
@@ -92,6 +111,21 @@ func (c *Client) PortfolioInsights(ctx context.Context, input any) (DailyInsight
 	return out, err
 }
 
+// PortfolioNews runs the portfolio_news task. input is sent as the JSON body.
+func (c *Client) PortfolioNews(ctx context.Context, input any) (PortfolioNewsResult, error) {
+	var out PortfolioNewsResult
+	err := c.callWithTimeout(ctx, "portfolio_news", c.NewsTimeout, input, &out)
+	return out, err
+}
+
+// PortfolioAdvice runs the portfolio_advice task. input is sent as the JSON
+// body. The output has the same shape as the daily_insights output.
+func (c *Client) PortfolioAdvice(ctx context.Context, input any) (DailyInsightsResult, error) {
+	var out DailyInsightsResult
+	err := c.call(ctx, "portfolio_advice", input, &out)
+	return out, err
+}
+
 // CategoryQuestion runs the category_question task. input is sent as the
 // JSON body.
 func (c *Client) CategoryQuestion(ctx context.Context, input any) (CategoryQuestionResult, error) {
@@ -101,12 +135,16 @@ func (c *Client) CategoryQuestion(ctx context.Context, input any) (CategoryQuest
 }
 
 func (c *Client) call(ctx context.Context, task string, input, out any) error {
+	return c.callWithTimeout(ctx, task, c.Timeout, input, out)
+}
+
+func (c *Client) callWithTimeout(ctx context.Context, task string, timeout time.Duration, input, out any) error {
 	body, err := json.Marshal(input)
 	if err != nil {
 		return fmt.Errorf("ai gateway %s: encode input: %w", task, err)
 	}
 
-	callCtx, cancel := context.WithTimeout(ctx, c.Timeout)
+	callCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(callCtx, http.MethodPost, c.baseURL+"/v1/tasks/"+task, bytes.NewReader(body))
 	if err != nil {

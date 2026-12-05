@@ -5,6 +5,8 @@ import {
   archiveCategory,
   deleteAccount,
   deleteCategory,
+  deleteGroup,
+  deleteRule,
   deleteSwap,
   deleteTrade,
   restoreAccount,
@@ -12,11 +14,16 @@ import {
   saveAccount,
   saveCategory,
   saveCategoryBudget,
+  saveGroup,
   saveRecurringRule,
+  saveRule,
   saveSwap,
   saveTrade,
   saveTransaction,
+  setGroupMembers,
   updateSettings,
+  type GroupInput,
+  type RuleInput,
   type SwapInput,
   type TradeInput,
   type TransactionInput,
@@ -662,6 +669,14 @@ describe("updateSettings", () => {
 
     expect(updateStatements(spy)).toEqual(["UPDATE user_settings SET carry_over = ? WHERE id = ?"]);
   });
+
+  it("sets and clears the alert topic", async () => {
+    await updateSettings(db, { alert_topic: "mt_ABCDEFGHJKMNPQRSTVWXYZ0123" });
+    expect(row("user_settings", "s1")).toMatchObject({ alert_topic: "mt_ABCDEFGHJKMNPQRSTVWXYZ0123" });
+
+    await updateSettings(db, { alert_topic: null });
+    expect(row("user_settings", "s1")).toMatchObject({ alert_topic: null });
+  });
 });
 
 describe("saveTrade", () => {
@@ -958,5 +973,165 @@ describe("deleteSwap", () => {
     expect(await deleteSwap(db, "sw1")).toEqual({ ok: true, id: "sw1" });
 
     expect(row("swaps", "sw1")).toBeUndefined();
+  });
+});
+
+describe("plan groups and rules", () => {
+  const group: GroupInput = { name: "Core", target_pct: " 70 ", band_pct: "2,5", buy_instrument_id: "zza" };
+
+  beforeEach(() => {
+    loadSwapAssets();
+    loadFixture(sqlite, {
+      portfolio_groups: [{ id: "g1", user_id: "u1", name: "Growth", target_pct: "30", band_pct: "5", buy_instrument_id: null, sort: 0 }],
+      portfolio_group_members: [
+        { id: "m1", user_id: "u1", instrument_id: "zzb", group_id: "g1" },
+        { id: "m2", user_id: "u1", instrument_id: "zzc", group_id: "g1" },
+      ],
+      portfolio_rules: [{ id: "r1", user_id: "u1", kind: "max_group_pct", group_id: "g1", threshold_pct: "40", enabled: true }],
+    });
+  });
+
+  function members() {
+    return sqlite.prepare("SELECT instrument_id, group_id FROM portfolio_group_members ORDER BY instrument_id").all();
+  }
+
+  describe("saveGroup", () => {
+    it("inserts a group with the user of the settings, normalized percents and the next sort", async () => {
+      const result = await saveGroup(db, group);
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(row("portfolio_groups", result.id)).toMatchObject({
+        user_id: "u1",
+        name: "Core",
+        target_pct: "70",
+        band_pct: "2.5",
+        buy_instrument_id: "zza",
+        sort: 1,
+      });
+    });
+
+    it("updates only the changed columns of a group", async () => {
+      const spy = jest.spyOn(db, "execute");
+
+      const result = await saveGroup(db, { id: "g1", name: "Growth", target_pct: "35", band_pct: "5", buy_instrument_id: null });
+
+      expect(result).toEqual({ ok: true, id: "g1" });
+      expect(updateStatements(spy)).toEqual(["UPDATE portfolio_groups SET target_pct = ? WHERE id = ?"]);
+    });
+
+    it("returns the field errors and writes nothing", async () => {
+      const result = await saveGroup(db, { ...group, name: "", target_pct: "101" });
+
+      expect(result).toEqual({
+        ok: false,
+        errors: [
+          { field: "name", code: "required" },
+          { field: "target_pct", code: "out_of_range" },
+        ],
+      });
+      expect(sqlite.prepare("SELECT COUNT(*) AS n FROM portfolio_groups").get()).toEqual({ n: 1 });
+    });
+
+    it("rejects an unknown buy asset", async () => {
+      const result = await saveGroup(db, { ...group, buy_instrument_id: "missing" });
+
+      expect(result).toEqual({ ok: false, errors: [{ field: "buy_instrument_id", code: "invalid_reference" }] });
+    });
+  });
+
+  describe("setGroupMembers", () => {
+    it("moves the assets to the group in one transaction and keeps the unchanged rows", async () => {
+      loadFixture(sqlite, {
+        portfolio_groups: [{ id: "g2", user_id: "u1", name: "Core", target_pct: "70", band_pct: "5", buy_instrument_id: null, sort: 1 }],
+        portfolio_group_members: [{ id: "m3", user_id: "u1", instrument_id: "zza", group_id: "g2" }],
+      });
+      const transaction = jest.spyOn(db, "writeTransaction");
+
+      await setGroupMembers(db, "g2", ["zza", "zzb"]);
+
+      expect(transaction).toHaveBeenCalledTimes(1);
+      expect(members()).toEqual([
+        { instrument_id: "zza", group_id: "g2" },
+        { instrument_id: "zzb", group_id: "g2" },
+        { instrument_id: "zzc", group_id: "g1" },
+      ]);
+      expect(row("portfolio_group_members", "m3")).toBeDefined();
+      expect(row("portfolio_group_members", "m1")).toBeUndefined();
+      const added = sqlite.prepare("SELECT * FROM portfolio_group_members WHERE instrument_id = 'zzb'").get();
+      expect(added).toMatchObject({ user_id: "u1", group_id: "g2" });
+    });
+
+    it("removes the assets that are no longer checked", async () => {
+      await setGroupMembers(db, "g1", ["zzc"]);
+
+      expect(members()).toEqual([{ instrument_id: "zzc", group_id: "g1" }]);
+    });
+  });
+
+  describe("deleteGroup", () => {
+    it("deletes the group, its member rows and its rules", async () => {
+      loadFixture(sqlite, {
+        portfolio_rules: [{ id: "r2", user_id: "u1", kind: "max_position_pct", group_id: null, threshold_pct: "10", enabled: true }],
+      });
+
+      expect(await deleteGroup(db, "g1")).toEqual({ ok: true, id: "g1" });
+
+      expect(row("portfolio_groups", "g1")).toBeUndefined();
+      expect(members()).toEqual([]);
+      expect(row("portfolio_rules", "r1")).toBeUndefined();
+      expect(row("portfolio_rules", "r2")).toBeDefined();
+    });
+  });
+
+  describe("saveRule", () => {
+    const rule: RuleInput = { kind: "max_position_pct", group_id: null, threshold_pct: "10", enabled: true };
+
+    it("inserts a rule with the user of the settings and enabled as 1", async () => {
+      const result = await saveRule(db, rule);
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(row("portfolio_rules", result.id)).toMatchObject({
+        user_id: "u1",
+        kind: "max_position_pct",
+        group_id: null,
+        threshold_pct: "10",
+        enabled: 1,
+      });
+    });
+
+    it("updates a rule", async () => {
+      const result = await saveRule(db, { id: "r1", kind: "max_group_pct", group_id: "g1", threshold_pct: "45", enabled: false });
+
+      expect(result).toEqual({ ok: true, id: "r1" });
+      expect(row("portfolio_rules", "r1")).toMatchObject({ threshold_pct: "45", enabled: 0 });
+    });
+
+    it("returns the field errors", async () => {
+      const result = await saveRule(db, { ...rule, kind: "max_group_pct", threshold_pct: "0" });
+
+      expect(result).toEqual({
+        ok: false,
+        errors: [
+          { field: "group_id", code: "required" },
+          { field: "threshold_pct", code: "out_of_range" },
+        ],
+      });
+    });
+
+    it("rejects an unknown group", async () => {
+      const result = await saveRule(db, { ...rule, group_id: "missing" });
+
+      expect(result).toEqual({ ok: false, errors: [{ field: "group_id", code: "invalid_reference" }] });
+    });
+  });
+
+  describe("deleteRule", () => {
+    it("removes the row", async () => {
+      expect(await deleteRule(db, "r1")).toEqual({ ok: true, id: "r1" });
+
+      expect(row("portfolio_rules", "r1")).toBeUndefined();
+    });
   });
 });

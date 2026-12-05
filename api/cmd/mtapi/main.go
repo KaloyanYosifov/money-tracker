@@ -14,16 +14,23 @@ import (
 	"time"
 
 	"github.com/KaloyanYosifov/money-tracker/api/internal/aiclient"
+	"github.com/KaloyanYosifov/money-tracker/api/internal/alerts"
 	"github.com/KaloyanYosifov/money-tracker/api/internal/config"
 	"github.com/KaloyanYosifov/money-tracker/api/internal/db"
 	"github.com/KaloyanYosifov/money-tracker/api/internal/httpserver"
 	"github.com/KaloyanYosifov/money-tracker/api/internal/insights"
+	"github.com/KaloyanYosifov/money-tracker/api/internal/notify"
 	"github.com/KaloyanYosifov/money-tracker/api/internal/prices"
 )
 
 // questionPollInterval is how often the worker looks for pending insight
 // questions.
 const questionPollInterval = 5 * time.Second
+
+// advisorPollInterval is how often the worker looks for pending advisor runs.
+const advisorPollInterval = 5 * time.Second
+
+const alertCheckTimeout = 30 * time.Second
 
 const usage = "usage: mtapi <serve|migrate|admin|insights>"
 
@@ -87,20 +94,33 @@ func serve(logger *slog.Logger) error {
 	slog.SetDefault(logger)
 	var workers sync.WaitGroup
 	if aiURL := strings.TrimSpace(os.Getenv("AI_BASE_URL")); aiURL != "" {
+		client := aiclient.New(aiURL, nil)
 		workers.Go(func() {
-			insights.RunWorker(ctx, pool, aiclient.New(aiURL, nil), questionPollInterval)
+			insights.RunWorker(ctx, pool, client, questionPollInterval)
 		})
-		logger.Info("insights question worker started")
+		workers.Go(func() {
+			insights.RunAdvisorWorker(ctx, pool, client, advisorPollInterval)
+		})
+		logger.Info("insights question and advisor workers started")
 	} else {
-		logger.Info("AI_BASE_URL is not set: the insights question worker is off")
+		logger.Info("AI_BASE_URL is not set: the insights question and advisor workers are off")
 	}
 	if cfg.PricesEnabled {
 		var src prices.PriceSource = prices.NewYahoo(cfg.PricesSourceURL, nil)
 		if cfg.PricesFake {
 			src = prices.NewFake()
 		}
+		sender := notify.NewNtfy(cfg.NtfyURL, cfg.NtfyToken, nil)
+		afterSave := func(ctx context.Context, instrumentID string) {
+			ctx, cancel := context.WithTimeout(ctx, alertCheckTimeout)
+			defer cancel()
+			today := time.Now().UTC().Format(time.DateOnly)
+			if err := alerts.CheckInstrument(ctx, pool, sender, instrumentID, today); err != nil {
+				slog.Error("rule alert check failed", "instrument_id", instrumentID, "err", err)
+			}
+		}
 		workers.Go(func() {
-			prices.RunWorker(ctx, pool, src, cfg.PricesInterval)
+			prices.RunWorker(ctx, pool, src, cfg.PricesInterval, afterSave)
 		})
 		logger.Info("price worker started", "fake", cfg.PricesFake, "interval", cfg.PricesInterval.String())
 	} else {

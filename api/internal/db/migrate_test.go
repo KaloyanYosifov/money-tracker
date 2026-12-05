@@ -15,9 +15,9 @@ import (
 	"github.com/KaloyanYosifov/money-tracker/api/internal/testutil"
 )
 
-var syncedTables = []string{"accounts", "budgets", "categories", "insight_questions", "insights", "instrument_prices", "instruments", "recurring_rules", "swaps", "trades", "transactions", "user_instruments", "user_settings"}
+var syncedTables = []string{"accounts", "advisor_runs", "budgets", "categories", "insight_questions", "insights", "instrument_prices", "instruments", "portfolio_group_members", "portfolio_groups", "portfolio_rules", "recurring_rules", "swaps", "trades", "transactions", "user_instruments", "user_settings"}
 
-var privateTables = []string{"users", "invites", "recovery_codes", "refresh_tokens", "deleted_records", "insight_memory"}
+var privateTables = []string{"users", "invites", "recovery_codes", "refresh_tokens", "deleted_records", "insight_memory", "rule_alerts"}
 
 func TestMigrationsCreateSchema(t *testing.T) {
 	pool := testutil.StartPostgres(t)
@@ -116,7 +116,7 @@ func TestPortfolioMigrationDownAndUp(t *testing.T) {
 	if _, err := provider.DownTo(ctx, 7); err != nil {
 		t.Fatalf("migrate down to 7: %v", err)
 	}
-	for _, table := range []string{"swaps", "trades", "user_instruments", "instrument_prices", "instruments"} {
+	for _, table := range []string{"advisor_runs", "rule_alerts", "portfolio_rules", "portfolio_group_members", "portfolio_groups", "swaps", "trades", "user_instruments", "instrument_prices", "instruments"} {
 		var exists bool
 		if err := pool.QueryRow(ctx, "SELECT to_regclass('public.' || $1) IS NOT NULL", table).Scan(&exists); err != nil {
 			t.Fatalf("check table %s: %v", table, err)

@@ -9,12 +9,16 @@ const schemaDir = join(__dirname, "../../../schema");
 // Schema files use the singular record name. PowerSync tables use the database table name.
 const tableForFile: Record<string, string> = {
   account: "accounts",
+  advisor_run: "advisor_runs",
   budget: "budgets",
   category: "categories",
   insight: "insights",
   insight_question: "insight_questions",
   instrument: "instruments",
   instrument_price: "instrument_prices",
+  portfolio_group: "portfolio_groups",
+  portfolio_group_member: "portfolio_group_members",
+  portfolio_rule: "portfolio_rules",
   recurring_rule: "recurring_rules",
   swap: "swaps",
   trade: "trades",
@@ -95,6 +99,17 @@ describe("AppSchema", () => {
 
   it("has the swaps table", () => {
     expect(AppSchema.tables.map((t) => t.name)).toContain("swaps");
+  });
+
+  it("has the plan tables and the alert topic", () => {
+    expect(AppSchema.tables.map((t) => t.name)).toEqual(
+      expect.arrayContaining(["portfolio_groups", "portfolio_group_members", "portfolio_rules"]),
+    );
+    expect(columnsOf("user_settings").alert_topic).toBe(ColumnType.TEXT);
+  });
+
+  it("has the advisor_runs table", () => {
+    expect(AppSchema.tables.map((t) => t.name)).toContain("advisor_runs");
   });
 
   it.each(["trades", "instrument_prices"])("indexes %s on instrument_id and date", (name) => {

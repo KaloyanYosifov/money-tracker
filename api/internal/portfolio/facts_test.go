@@ -125,6 +125,34 @@ func TestBuildFacts(t *testing.T) {
 	}
 }
 
+func TestBuildFactsPlanFields(t *testing.T) {
+	instruments := []portfolio.Instrument{
+		{
+			ID: "i-aaa", Symbol: "AAA", Name: "Alpha Test", Kind: "stock", QuoteCurrency: "EUR",
+			Trades: []portfolio.Trade{{ID: "a1", Side: "buy", Date: "2026-06-10", Quantity: "10", Price: "100", Fee: "1"}},
+			Closes: []portfolio.Close{{Date: "2026-11-09", Close: "120"}, {Date: "2026-11-02", Close: "110"}},
+		},
+		{
+			ID: "i-bbb", Symbol: "BBB", Name: "Beta Test", Kind: "etf", QuoteCurrency: "USD",
+			Trades:   []portfolio.Trade{{ID: "b1", Side: "buy", Date: "2026-09-15", Quantity: "4", Price: "150", Fee: "2"}},
+			Closes:   []portfolio.Close{{Date: "2026-11-05", Close: "200"}},
+			FXCloses: []portfolio.Close{{Date: "2026-09-01", Close: "1.25"}},
+		},
+	}
+	type planFields struct{ InstrumentID, Quantity, Close, Rate, CostApp string }
+	var got []planFields
+	for _, h := range portfolio.BuildFacts(instruments, "EUR", "2026-11-16").Holdings {
+		got = append(got, planFields{h.InstrumentID, fixedString(h.Quantity), fixedString(h.Close), fixedString(h.Rate), fixedString(h.CostApp)})
+	}
+	want := []planFields{
+		{"i-aaa", "10", "120", "1", "1001"},
+		{"i-bbb", "4", "200", "1.25", "481.6"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("plan fields = %+v, want %+v", got, want)
+	}
+}
+
 func TestBuildFactsInvestedAcrossYears(t *testing.T) {
 	facts := portfolio.BuildFacts(nil, "EUR", "2026-02-28")
 	var months []string
@@ -227,5 +255,55 @@ func TestBuildFactsSwapInvestsNothing(t *testing.T) {
 		if m.Month == "2026-10" && fixedString(m.Amount) != "0" {
 			t.Errorf("invested 2026-10 = %s, want 0 for a swap", fixedString(m.Amount))
 		}
+	}
+}
+
+func TestClosedTrades(t *testing.T) {
+	instruments := []portfolio.Instrument{
+		{
+			Symbol: "ZZCA", Kind: "stock", QuoteCurrency: "EUR",
+			Trades: []portfolio.Trade{
+				{ID: "a1", Side: "buy", Date: "2026-01-05", Quantity: "4", Price: "10", Fee: "0"},
+				{ID: "a2", Side: "buy", Date: "2026-02-05", Quantity: "6", Price: "12", Fee: "0"},
+				{ID: "a3", Side: "sell", Date: "2026-06-01", Quantity: "7", Price: "15", Fee: "1"},
+			},
+			Closes: []portfolio.Close{{Date: "2025-12-01", Close: "8"}, {Date: "2026-01-05", Close: "10"}},
+		},
+		{
+			Symbol: "ZZCB", Kind: "etf", QuoteCurrency: "USD",
+			Trades: []portfolio.Trade{
+				{ID: "b1", Side: "buy", Date: "2025-09-01", Quantity: "10", Price: "20", Fee: "0"},
+				{ID: "b2", Side: "sell", Date: "2025-11-10", Quantity: "2", Price: "25", Fee: "0"},
+				{ID: "b3", Side: "sell", Date: "2026-09-01", Quantity: "3", Price: "30", Fee: "0.6"},
+			},
+			FXCloses: []portfolio.Close{{Date: "2026-08-30", Close: "1.2"}},
+		},
+		{
+			Symbol: "EURUSD=X", Kind: "fx", QuoteCurrency: "USD",
+			Trades: []portfolio.Trade{{ID: "e1", Side: "sell", Date: "2026-10-01", Quantity: "1", Price: "1", Fee: "0"}},
+		},
+	}
+
+	got := portfolio.ClosedTrades(instruments, "EUR", "2026-11-16")
+
+	type row struct {
+		Symbol, SellDate, Quantity, ProceedsApp, RealizedApp, RealizedPct string
+		HoldDays                                                          int
+		RunUp30dPct                                                       string
+	}
+	var rows []row
+	for _, c := range got {
+		rows = append(rows, row{
+			Symbol: c.Symbol, SellDate: c.SellDate, Quantity: fixedString(c.Quantity),
+			ProceedsApp: fixedString(c.ProceedsApp), RealizedApp: fixedString(c.RealizedApp),
+			RealizedPct: percentString(c.RealizedPct), HoldDays: c.HoldDays, RunUp30dPct: percentString(c.RunUp30dPct),
+		})
+	}
+	want := []row{
+		{"ZZCA", "2026-06-01", "7", "104", "28", "36.8", 147, "25.0"},
+		{"ZZCB", "2026-09-01", "3", "74.5", "24.5", "49.0", 365, "<nil>"},
+	}
+	if !reflect.DeepEqual(rows, want) {
+		t.Errorf("closed trades =\n%+v\nwant\n%+v", rows, want)
 	}
 }

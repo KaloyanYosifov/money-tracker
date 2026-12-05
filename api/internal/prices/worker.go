@@ -20,12 +20,17 @@ const (
 	failedRetryIn = "24 hours"
 )
 
+// AfterSave runs after the prices of an instrument are saved. It logs its own
+// errors, so it never fails the fetch.
+type AfterSave func(ctx context.Context, instrumentID string)
+
 // RunWorker runs a pass at once and then on each tick, until ctx is done.
-func RunWorker(ctx context.Context, pool *pgxpool.Pool, src PriceSource, interval time.Duration) {
+// afterSave can be nil.
+func RunWorker(ctx context.Context, pool *pgxpool.Pool, src PriceSource, interval time.Duration, afterSave AfterSave) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
-		if err := RunPass(ctx, pool, src, time.Now()); err != nil && ctx.Err() == nil {
+		if err := RunPass(ctx, pool, src, time.Now(), afterSave); err != nil && ctx.Err() == nil {
 			slog.Error("price worker pass failed", "err", err)
 		}
 		select {
@@ -38,13 +43,13 @@ func RunWorker(ctx context.Context, pool *pgxpool.Pool, src PriceSource, interva
 
 // RunPass adds the missing FX pairs and then fetches the instruments that
 // are due at now, up to passLimit of them. A rate limit of the source stops
-// the pass.
-func RunPass(ctx context.Context, pool *pgxpool.Pool, src PriceSource, now time.Time) error {
+// the pass. afterSave can be nil.
+func RunPass(ctx context.Context, pool *pgxpool.Pool, src PriceSource, now time.Time, afterSave AfterSave) error {
 	if err := EnsureFXPairs(ctx, pool); err != nil {
 		return err
 	}
 	for range passLimit {
-		found, err := fetchOne(ctx, pool, src, now)
+		found, err := fetchOne(ctx, pool, src, now, afterSave)
 		if errors.Is(err, ErrRateLimited) {
 			slog.Warn("price source rate limited, pass stopped", "err", err)
 			return nil
@@ -75,7 +80,7 @@ var dueSQL = `
 // Chart call, so that two passes do not fetch the same instrument. It
 // returns false when no instrument is due. A rate limit is not a failure of
 // the instrument: fetchOne rolls back and returns the error.
-func fetchOne(ctx context.Context, pool *pgxpool.Pool, src PriceSource, now time.Time) (bool, error) {
+func fetchOne(ctx context.Context, pool *pgxpool.Pool, src PriceSource, now time.Time, afterSave AfterSave) (bool, error) {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return false, fmt.Errorf("begin: %w", err)
@@ -134,7 +139,13 @@ func fetchOne(ctx context.Context, pool *pgxpool.Pool, src PriceSource, now time
 		 WHERE id = $1`, inst.ID, now, from); err != nil {
 		return true, fmt.Errorf("update %s: %w", inst.Symbol, err)
 	}
-	return true, commit(ctx, tx)
+	if err := commit(ctx, tx); err != nil {
+		return true, err
+	}
+	if afterSave != nil {
+		afterSave(ctx, inst.ID)
+	}
+	return true, nil
 }
 
 // recordFailure counts a failed fetch. The fifth failure in a row sets

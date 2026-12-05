@@ -89,6 +89,7 @@ const user_settings = new Table({
   summary_font: column.text,
   icon_style: column.text,
   insights_enabled: column.integer,
+  alert_topic: column.text,
 });
 
 // The server writes these two, including the source of a card. The app only
@@ -122,6 +123,17 @@ const insight_questions = new Table(
   },
   { indexes: { by_category: ["category_id"] } },
 );
+
+// The app inserts a pending run. The server writes the rest.
+const advisor_runs = new Table({
+  user_id: column.text,
+  status: column.text,
+  error: column.text,
+  cards_written: column.integer,
+  finished_at: column.text,
+  created_at: column.text,
+  updated_at: column.text,
+});
 
 // Quantities, prices, fees and closes are decimal strings. Keep them as text.
 const trades = new Table(
@@ -162,6 +174,39 @@ const swaps = new Table(
     },
   },
 );
+
+// Percents are decimal strings, the same as quantities.
+const portfolio_groups = new Table({
+  user_id: column.text,
+  name: column.text,
+  target_pct: column.text,
+  band_pct: column.text,
+  buy_instrument_id: column.text,
+  sort: column.integer,
+  created_at: column.text,
+  updated_at: column.text,
+});
+
+const portfolio_group_members = new Table(
+  {
+    user_id: column.text,
+    instrument_id: column.text,
+    group_id: column.text,
+    created_at: column.text,
+    updated_at: column.text,
+  },
+  { indexes: { by_group: ["group_id"] } },
+);
+
+const portfolio_rules = new Table({
+  user_id: column.text,
+  kind: column.text,
+  group_id: column.text,
+  threshold_pct: column.text,
+  enabled: column.integer,
+  created_at: column.text,
+  updated_at: column.text,
+});
 
 // The server writes instruments and their prices. The app only reads them.
 const instruments = new Table({
@@ -214,8 +259,12 @@ export const AppSchema = new Schema({
   user_settings,
   insights,
   insight_questions,
+  advisor_runs,
   trades,
   swaps,
+  portfolio_groups,
+  portfolio_group_members,
+  portfolio_rules,
   instruments,
   instrument_prices,
   device_prefs,

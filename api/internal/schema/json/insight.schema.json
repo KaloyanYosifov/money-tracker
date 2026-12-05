@@ -8,20 +8,20 @@
   "properties": {
     "id": { "type": "string", "format": "uuid" },
     "user_id": { "type": "string", "format": "uuid" },
-    "kind": { "type": "string", "enum": ["tip", "budget", "recurring_rule"] },
+    "kind": { "type": "string", "enum": ["tip", "budget", "recurring_rule", "trade", "target_change", "rule_change"] },
     "title": { "type": "string", "maxLength": 80 },
     "body": { "type": "string", "maxLength": 500 },
     "fingerprint": { "type": "string", "maxLength": 200 },
     "status": { "type": "string", "enum": ["open", "accepted", "dismissed"] },
     "source": {
       "type": "string",
-      "enum": ["spending", "portfolio"],
+      "enum": ["spending", "portfolio", "advisor"],
       "readOnly": true,
       "description": "Set by the server. The run that wrote the card."
     },
     "action": {
       "type": ["object", "null"],
-      "description": "The suggested record of a budget or recurring_rule card. The API checks its shape for each kind."
+      "description": "The suggested record of a budget, recurring_rule, trade, target_change or rule_change card. The API checks its shape for each kind."
     },
     "created_at": {
       "type": "string",

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "portfolio_group_member.schema.json",
+  "title": "PortfolioGroupMember",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "user_id", "instrument_id", "group_id"],
+  "properties": {
+    "id": { "type": "string", "format": "uuid" },
+    "user_id": { "type": "string", "format": "uuid" },
+    "instrument_id": { "type": "string", "format": "uuid" },
+    "group_id": { "type": "string", "format": "uuid" },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "readOnly": true,
+      "description": "Set by the server."
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "readOnly": true,
+      "description": "Set by the server."
+    }
+  }
+}

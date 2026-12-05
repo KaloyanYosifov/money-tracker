@@ -85,6 +85,67 @@ func TestPortfolioInsightsReturnsParsedResult(t *testing.T) {
 	}
 }
 
+func TestPortfolioNewsReturnsParsedResult(t *testing.T) {
+	c, req, body := gateway(t, http.StatusOK,
+		`{"items":[{"symbol":"ZZNA","headline":"H","summary":"S","date":"2026-11-30","url":"https://example.com/a"}]}`)
+
+	res, err := c.PortfolioNews(context.Background(), input{Today: "2026-12-01"})
+	if err != nil {
+		t.Fatalf("PortfolioNews: %v", err)
+	}
+	if req.Method != http.MethodPost || req.URL.Path != "/v1/tasks/portfolio_news" {
+		t.Fatalf("request = %s %s", req.Method, req.URL.Path)
+	}
+	if string(*body) != `{"today":"2026-12-01"}` {
+		t.Fatalf("body = %s", *body)
+	}
+	want := aiclient.NewsItem{Symbol: "ZZNA", Headline: "H", Summary: "S", Date: "2026-11-30", URL: "https://example.com/a"}
+	if len(res.Items) != 1 || res.Items[0] != want {
+		t.Fatalf("result = %+v", res)
+	}
+}
+
+func TestPortfolioAdviceReturnsParsedResult(t *testing.T) {
+	c, req, _ := gateway(t, http.StatusOK,
+		`{"cards":[{"kind":"trade","title":"T","body":"B","fingerprint":"trade:ZZNA","action":{"instrument_id":"i1","side":"buy","amount_app":"120"}}],"summary":"S"}`)
+
+	res, err := c.PortfolioAdvice(context.Background(), input{Today: "2026-12-01"})
+	if err != nil {
+		t.Fatalf("PortfolioAdvice: %v", err)
+	}
+	if req.Method != http.MethodPost || req.URL.Path != "/v1/tasks/portfolio_advice" {
+		t.Fatalf("request = %s %s", req.Method, req.URL.Path)
+	}
+	if res.Summary != "S" || len(res.Cards) != 1 {
+		t.Fatalf("result = %+v", res)
+	}
+	card := res.Cards[0]
+	if card.Kind != "trade" || card.Fingerprint != "trade:ZZNA" ||
+		string(card.Action) != `{"instrument_id":"i1","side":"buy","amount_app":"120"}` {
+		t.Fatalf("card = %+v", card)
+	}
+}
+
+func TestPortfolioNewsTimeout(t *testing.T) {
+	c := aiclient.New("http://gateway", nil)
+	// The gateway gives the news task 4 minutes. The slot wait is the part of
+	// DefaultTimeout above the 3 minutes of the other tasks.
+	if slotWait := aiclient.DefaultTimeout - 3*time.Minute; c.NewsTimeout < 4*time.Minute+slotWait {
+		t.Fatalf("NewsTimeout = %s, want at least %s", c.NewsTimeout, 4*time.Minute+slotWait)
+	}
+
+	c = stalledGateway(t)
+	c.NewsTimeout = 50 * time.Millisecond
+	start := time.Now()
+	_, err := c.PortfolioNews(context.Background(), input{})
+	if !errors.Is(err, aiclient.ErrTimeout) {
+		t.Fatalf("err = %v, want ErrTimeout", err)
+	}
+	if time.Since(start) > 2*time.Second {
+		t.Fatalf("the request took %s, the news timeout did not apply", time.Since(start))
+	}
+}
+
 func TestCategoryQuestionReturnsParsedResult(t *testing.T) {
 	c, req, body := gateway(t, http.StatusOK, `{"answer":"Spend less.","action":null}`)
 

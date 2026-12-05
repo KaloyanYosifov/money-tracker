@@ -62,6 +62,7 @@ function holdingOf(fields: Partial<PortfolioHolding>): PortfolioHolding {
     openProfit: f("604.85"),
     realized: f("95.75"),
     app: { value: f("2560.12"), cost: f("2002.71"), openProfit: f("557.41"), realized: f("88.40") },
+    rate: f("1.0846"),
     lastFetchedAt: new Date(2026, 9, 30, 17, 0).toISOString(),
     failed: false,
     prices: [
@@ -122,8 +123,9 @@ afterEach(() => {
 async function renderPortfolio() {
   const onOpen = jest.fn();
   const onAdd = jest.fn();
-  await render(<PortfolioScreen locale="en-GB" onOpen={onOpen} onAdd={onAdd} />);
-  return { onOpen, onAdd };
+  const onPlan = jest.fn();
+  await render(<PortfolioScreen locale="en-GB" onOpen={onOpen} onAdd={onAdd} onPlan={onPlan} />);
+  return { onOpen, onAdd, onPlan };
 }
 
 describe("signed amounts when Intl ignores signDisplay, as Hermes on iOS does", () => {
@@ -194,6 +196,13 @@ describe("PortfolioScreen", () => {
     expect(screen.queryByTestId("portfolio-board")).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Add asset" }));
     expect(onAdd).toHaveBeenCalled();
+  });
+
+  it("opens the plan", async () => {
+    mockPortfolio = portfolio;
+    const { onPlan } = await renderPortfolio();
+    await fireEvent.press(screen.getByRole("button", { name: "Plan" }));
+    expect(onPlan).toHaveBeenCalled();
   });
 
   it("changes the series of the chart with the range buttons", async () => {

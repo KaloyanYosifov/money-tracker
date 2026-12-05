@@ -43,7 +43,16 @@
         "quantity": "3",
         "cost": "91",
         "fees": "4.75",
-        "realized": [{ "date": "2026-05-04", "amount": "51.25" }],
+        "realized": [
+          {
+            "date": "2026-05-04",
+            "amount": "51.25",
+            "lots": [
+              { "buy_date": "2026-02-03", "quantity": "4", "cost": "101.5" },
+              { "buy_date": "2026-03-03", "quantity": "3", "cost": "91" }
+            ]
+          }
+        ],
         "rate": null,
         "value_app": "100.2",
         "open_profit_app": "9.2"
@@ -64,7 +73,9 @@
         "quantity": "5",
         "cost": "100.5",
         "fees": "1.1",
-        "realized": [{ "date": "2026-06-10", "amount": "2.4" }],
+        "realized": [
+          { "date": "2026-06-10", "amount": "2.4", "lots": [{ "buy_date": "2026-06-10", "quantity": "3", "cost": "60.3" }] }
+        ],
         "rate": null,
         "value_app": "110",
         "open_profit_app": "9.5"
@@ -89,7 +100,13 @@
         "quantity": "7",
         "cost": "290.750833333334",
         "fees": "3.98",
-        "realized": [{ "date": "2026-08-11", "amount": "10.430833333334" }],
+        "realized": [
+          {
+            "date": "2026-08-11",
+            "amount": "10.430833333334",
+            "lots": [{ "buy_date": "2026-04-07", "quantity": "5", "cost": "207.679166666666" }]
+          }
+        ],
         "rate": "1.1617",
         "value_app": "274.769734010502",
         "open_profit_app": "24.489254253823"
@@ -175,7 +192,7 @@
         "cost": "101",
         "fees": "2",
         "realized": [
-          { "date": "2026-03-01", "amount": "59" }
+          { "date": "2026-03-01", "amount": "59", "lots": [] }
         ],
         "rate": null,
         "value_app": "110",
@@ -201,7 +218,7 @@
         "cost": "42.5",
         "fees": "2.5",
         "realized": [
-          { "date": "2026-05-01", "amount": "63" }
+          { "date": "2026-05-01", "amount": "63", "lots": [{ "buy_date": "2026-03-01", "quantity": "3", "cost": "61" }] }
         ],
         "rate": null,
         "value_app": "48",
@@ -250,7 +267,7 @@
         "cost": "30",
         "fees": "0",
         "realized": [
-          { "date": "2026-03-02", "amount": "15" }
+          { "date": "2026-03-02", "amount": "15", "lots": [{ "buy_date": "2026-03-01", "quantity": "1", "cost": "10" }] }
         ],
         "rate": null,
         "value_app": "26",
@@ -297,10 +314,49 @@
         "quantity": "2",
         "cost": "6.866666666667",
         "fees": "0.3",
-        "realized": [{ "date": "2026-04-01", "amount": "1.566666666667" }],
+        "realized": [
+          {
+            "date": "2026-04-01",
+            "amount": "1.566666666667",
+            "lots": [{ "buy_date": "2026-03-02", "quantity": "1", "cost": "3.433333333333" }]
+          }
+        ],
         "rate": null,
         "value_app": null,
         "open_profit_app": null
+      }
+    },
+    {
+      "name": "sell_across_three_lots",
+      "quote_currency": "EUR",
+      "app_currency": "EUR",
+      "trades": [
+        { "id": "b1", "side": "buy", "date": "2026-01-05", "quantity": "2", "price": "10", "fee": "1" },
+        { "id": "b2", "side": "buy", "date": "2026-02-05", "quantity": "3", "price": "12", "fee": "0" },
+        { "id": "b3", "side": "buy", "date": "2026-03-05", "quantity": "4", "price": "15", "fee": "2" },
+        { "id": "s1", "side": "sell", "date": "2026-06-01", "quantity": "7", "price": "20", "fee": "1" }
+      ],
+      "closes": [{ "date": "2026-11-13", "close": "18" }],
+      "fx_closes": [],
+      "today": "2026-11-16",
+      "expect": {
+        "quantity": "2",
+        "cost": "31",
+        "fees": "4",
+        "realized": [
+          {
+            "date": "2026-06-01",
+            "amount": "51",
+            "lots": [
+              { "buy_date": "2026-01-05", "quantity": "2", "cost": "21" },
+              { "buy_date": "2026-02-05", "quantity": "3", "cost": "36" },
+              { "buy_date": "2026-03-05", "quantity": "2", "cost": "31" }
+            ]
+          }
+        ],
+        "rate": null,
+        "value_app": "36",
+        "open_profit_app": "5"
       }
     }
   ],

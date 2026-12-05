@@ -114,10 +114,11 @@ type Props = {
   locale?: string;
   onOpen: (instrumentId: string) => void;
   onAdd: () => void;
+  onPlan: () => void;
 };
 
 /** The Portfolio page: net worth on the chalkboard, the value chart and the holdings. */
-export function PortfolioScreen({ locale, onOpen, onAdd }: Props) {
+export function PortfolioScreen({ locale, onOpen, onAdd, onPlan }: Props) {
   const { settings, theme } = useScreenSettings();
   const { data } = usePortfolio();
   const { data: accounts } = useAccountsTotal();
@@ -198,6 +199,17 @@ export function PortfolioScreen({ locale, onOpen, onAdd }: Props) {
 
         <PaperBar theme={theme} style={styles.bar}>
           <SegmentedControl options={RANGES} value={range} onChange={setRange} theme={theme} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Plan"
+            onPress={onPlan}
+            hitSlop={8}
+            style={(state) => [styles.plan, (isHovered(state) || state.pressed) && { backgroundColor: theme.hover }]}
+          >
+            <Text allowFontScaling style={[styles.planText, { color: theme.ink }]}>
+              Plan
+            </Text>
+          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Add asset"
@@ -374,6 +386,17 @@ const styles = StyleSheet.create({
   addText: {
     fontSize: 32,
     fontWeight: "200",
+  },
+  plan: {
+    position: "absolute",
+    right: 62,
+    minHeight: 44,
+    paddingHorizontal: 10,
+    borderRadius: 22,
+    justifyContent: "center",
+  },
+  planText: {
+    fontSize: 16,
   },
   section: {
     fontSize: 13,

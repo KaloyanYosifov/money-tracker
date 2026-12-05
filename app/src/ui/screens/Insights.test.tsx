@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 
 import { createTestDatabase, loadFixture, type TestDatabase } from "../../../test/sqlite";
+import * as advisorData from "../../data/advisor";
 import * as insights from "../../data/insights";
-import { amountInputText } from "../../domain/money";
+import { amountInputText, formatAmount } from "../../domain/money";
 import type { LayoutMode } from "../../hooks/useLayoutMode";
 import { InsightsScreen } from "./Insights";
 
@@ -289,6 +290,178 @@ describe("InsightsScreen portfolio", () => {
 
     expect(screen.getByTestId("insights-last-run")).toHaveTextContent(runText(spendingAt));
     expect(screen.getByTestId("insights-portfolio-last-run")).toHaveTextContent(runText("2026-11-02T06:00:00Z"));
+  });
+});
+
+const NOW = new Date("2026-12-07T12:00:00Z");
+
+const advisorInstruments = [
+  { id: "aaa", symbol: "AAA", name: "AAA Test", exchange: "TEST", kind: "stock", quote_currency: "EUR" },
+  { id: "bbb", symbol: "BBB", name: "BBB Test", exchange: "TEST", kind: "stock", quote_currency: "EUR" },
+];
+// AAA is 600 (Core) and BBB 400 (Growth).
+const advisorTrades = [
+  { id: "ta", user_id: "u1", instrument_id: "aaa", side: "buy", date: "2026-10-01", quantity: "6", price: "100", fee: "0" },
+  { id: "tb", user_id: "u1", instrument_id: "bbb", side: "buy", date: "2026-10-01", quantity: "4", price: "100", fee: "0" },
+];
+const advisorPrices = [
+  { id: "pa", instrument_id: "aaa", date: "2026-10-02", close: "100" },
+  { id: "pb", instrument_id: "bbb", date: "2026-10-02", close: "100" },
+];
+const advisorGroups = [
+  { id: "g1", user_id: "u1", name: "Core", target_pct: "60", band_pct: "5", sort: 0 },
+  { id: "g2", user_id: "u1", name: "Growth", target_pct: "40", band_pct: "5", sort: 1 },
+];
+const advisorMembers = [
+  { id: "m1", user_id: "u1", instrument_id: "aaa", group_id: "g1" },
+  { id: "m2", user_id: "u1", instrument_id: "bbb", group_id: "g2" },
+];
+const advisorRules = [{ id: "r1", user_id: "u1", kind: "max_position_pct", group_id: null, threshold_pct: "65", enabled: 1 }];
+
+function advisorCard(id: string, kind: string, action: unknown) {
+  return { ...card(id, kind, "2026-12-07T06:00:00Z", action), source: "advisor" };
+}
+
+const advisorCards = [
+  advisorCard("trade", "trade", { instrument_id: "aaa", side: "buy", amount_app: "100" }),
+  advisorCard("broken", "trade", { instrument_id: "aaa", side: "buy", amount_app: "500" }),
+  advisorCard("target", "target_change", { targets: [{ group_id: "g1", target_pct: "50" }, { group_id: "g2", target_pct: "50" }] }),
+  advisorCard("rule-edit", "rule_change", { rule_id: "r1", kind: "max_position_pct", group_id: null, threshold_pct: "70", enabled: true }),
+  advisorCard("rule-new", "rule_change", { rule_id: null, kind: "max_group_pct", group_id: "g2", threshold_pct: "45", enabled: true }),
+];
+
+function loadAdvisor(withCards: Record<string, unknown>[], runs: Record<string, unknown>[] = []) {
+  loadFixture(mockDb, {
+    user_settings: [userSettings],
+    categories,
+    accounts,
+    insights: withCards,
+    instruments: advisorInstruments,
+    trades: advisorTrades,
+    instrument_prices: advisorPrices,
+    portfolio_groups: advisorGroups,
+    portfolio_group_members: advisorMembers,
+    portfolio_rules: advisorRules,
+    advisor_runs: runs,
+  });
+}
+
+function whenText(at: string) {
+  return new Date(at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+describe("InsightsScreen advisor", () => {
+  it("shows the advisor cards with their values and buttons, and hides a trade that the plan no longer passes", async () => {
+    loadAdvisor(advisorCards);
+    await render(<InsightsScreen today={TODAY} now={NOW} />);
+
+    expect(screen.getByRole("header", { name: "Advisor" })).toBeOnTheScreen();
+    const advisor = within(screen.getByTestId("insights-advisor"));
+    expect(advisor.queryByTestId("insight-card-broken")).toBeNull();
+    expect(screen.getByTestId("insights-spending")).not.toHaveTextContent(/Title broken/);
+
+    const trade = within(advisor.getByTestId("insight-card-trade"));
+    expect(trade.getByTestId("advisor-detail")).toHaveTextContent(`Buy AAA · ${formatAmount(10000, "EUR")}`);
+    expect(trade.getAllByRole("button").map((b) => b.props.accessibilityLabel)).toEqual(["Dismiss", "Done"]);
+
+    const target = within(advisor.getByTestId("insight-card-target"));
+    expect(target.getByTestId("advisor-detail")).toHaveTextContent(/^Core: 60% → 50%\s+Growth: 40% → 50%$/);
+    expect(target.getAllByRole("button").map((b) => b.props.accessibilityLabel)).toEqual(["Dismiss", "Accept"]);
+
+    const edit = within(advisor.getByTestId("insight-card-rule-edit"));
+    expect(edit.getByTestId("advisor-detail")).toHaveTextContent("Max 65% per position → Max 70% per position");
+    expect(edit.getAllByRole("button").map((b) => b.props.accessibilityLabel)).toEqual(["Dismiss", "Accept"]);
+    expect(within(advisor.getByTestId("insight-card-rule-new")).getByTestId("advisor-detail")).toHaveTextContent(
+      "New rule: Max 45% in Growth",
+    );
+  });
+
+  it("marks a trade done and accepts a target change and a rule change", async () => {
+    loadAdvisor(advisorCards);
+    const target = jest.spyOn(advisorData, "acceptTargetChange");
+    const rule = jest.spyOn(advisorData, "acceptRuleChange");
+    await render(<InsightsScreen today={TODAY} now={NOW} />);
+
+    await act(async () => fireEvent.press(within(screen.getByTestId("insight-card-trade")).getByRole("button", { name: "Done" })));
+    expect(row("insights", "trade")?.status).toBe("accepted");
+    expect(row("trades", "ta")).toBeDefined();
+    expect(mockDb.prepare("SELECT COUNT(*) AS n FROM trades").get()).toEqual({ n: 2 });
+
+    await act(async () => fireEvent.press(within(screen.getByTestId("insight-card-target")).getByRole("button", { name: "Accept" })));
+    expect(target).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: "target" }));
+    expect(row("portfolio_groups", "g1")?.target_pct).toBe("50");
+
+    await act(async () => fireEvent.press(within(screen.getByTestId("insight-card-rule-edit")).getByRole("button", { name: "Accept" })));
+    expect(rule).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: "rule-edit" }));
+    expect(row("portfolio_rules", "r1")?.threshold_pct).toBe("70");
+  });
+
+  it("runs the advisor now", async () => {
+    loadAdvisor([]);
+    const spy = jest.spyOn(advisorData, "runAdvisor");
+    await render(<InsightsScreen today={TODAY} now={NOW} />);
+
+    const run = screen.getByRole("button", { name: "Run now" });
+    expect(run.props.accessibilityState).toEqual({ disabled: false });
+    await act(async () => fireEvent.press(run));
+    expect(spy).toHaveBeenCalled();
+    expect(mockDb.prepare("SELECT status FROM advisor_runs").all()).toEqual([{ status: "pending" }]);
+    // The test useQuery reads the database only on a render.
+    await screen.rerender(<InsightsScreen today={TODAY} now={NOW} />);
+    expect(screen.getByRole("button", { name: "Run now" }).props.accessibilityState).toEqual({ disabled: true });
+  });
+
+  it("turns Run now off while a run is pending", async () => {
+    loadAdvisor([], [{ id: "a1", user_id: "u1", status: "pending", created_at: "2026-12-07T11:59:00Z" }]);
+    await render(<InsightsScreen today={TODAY} now={NOW} />);
+
+    expect(screen.getByRole("button", { name: "Run now" }).props.accessibilityState).toEqual({ disabled: true });
+    expect(screen.getByTestId("advisor-status")).toHaveTextContent("The advisor is running.");
+  });
+
+  it("turns Run now off for 6 hours after the last done run and shows a newer failed run's error", async () => {
+    const done = { id: "a0", user_id: "u1", status: "done", cards_written: 1 };
+    const failed = { id: "a1", user_id: "u1", status: "failed", error: "AI is not available now. Try again later." };
+    loadAdvisor(
+      [],
+      [
+        { ...done, created_at: "2026-12-07T09:00:00Z", finished_at: "2026-12-07T10:00:00Z" },
+        { ...failed, created_at: "2026-12-07T11:00:00Z", finished_at: "2026-12-07T11:01:00Z" },
+      ],
+    );
+    await render(<InsightsScreen today={TODAY} now={NOW} />);
+
+    expect(screen.getByRole("button", { name: "Run now" }).props.accessibilityState).toEqual({ disabled: true });
+    expect(screen.getByTestId("advisor-next")).toHaveTextContent(`Next run possible at ${whenText("2026-12-07T16:00:00Z")}`);
+    expect(screen.getByTestId("advisor-status")).toHaveTextContent("AI is not available now. Try again later.");
+  });
+
+  it("keeps Run now on after a failed run", async () => {
+    const run = { id: "a1", user_id: "u1", status: "failed", error: "AI is not available now. Try again later." };
+    loadAdvisor([], [{ ...run, created_at: "2026-12-07T11:00:00Z", finished_at: "2026-12-07T11:01:00Z" }]);
+    await render(<InsightsScreen today={TODAY} now={NOW} />);
+
+    expect(screen.getByRole("button", { name: "Run now" }).props.accessibilityState).toEqual({ disabled: false });
+    expect(screen.queryByTestId("advisor-next")).toBeNull();
+  });
+
+  it("shows a done run with no cards, and Run now is on after 6 hours", async () => {
+    const run = { id: "a1", user_id: "u1", status: "done", cards_written: 0 };
+    loadAdvisor([], [{ ...run, created_at: "2026-12-07T04:00:00Z", finished_at: "2026-12-07T05:00:00Z" }]);
+    await render(<InsightsScreen today={TODAY} now={NOW} />);
+
+    expect(screen.getByTestId("advisor-status")).toHaveTextContent("No valid suggestions this week.");
+    expect(screen.getByRole("button", { name: "Run now" }).props.accessibilityState).toEqual({ disabled: false });
+    expect(screen.queryByTestId("advisor-next")).toBeNull();
+  });
+
+  it("shows that the suggestions are not financial advice", async () => {
+    loadAdvisor([]);
+    await render(<InsightsScreen today={TODAY} now={NOW} />);
+
+    expect(
+      screen.getByText("These suggestions come from an AI. They are not financial advice. Check each one before you trade."),
+    ).toBeOnTheScreen();
   });
 });
 

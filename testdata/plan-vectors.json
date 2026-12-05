@@ -1,0 +1,632 @@
+{
+  "plan": [
+    {
+      "name": "weights_and_drift",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-aaa", "symbol": "AAA", "kind": "stock", "quantity": "62", "close": "10", "rate": "1", "value_app": "620", "cost_app": "500" },
+          { "instrument_id": "i-bbb", "symbol": "BBB", "kind": "etf", "quantity": "25", "close": "10", "rate": "1", "value_app": "250", "cost_app": "250" },
+          { "instrument_id": "i-ccc", "symbol": "CCC", "kind": "stock", "quantity": "13", "close": "10", "rate": "1", "value_app": "130", "cost_app": "100" }
+        ],
+        "groups": [
+          { "id": "g-growth", "name": "Growth", "target_pct": "40", "band_pct": "5", "buy_instrument_id": null, "sort": 1 },
+          { "id": "g-core", "name": "Core", "target_pct": "60", "band_pct": "5", "buy_instrument_id": null, "sort": 0 }
+        ],
+        "members": { "i-aaa": "g-core", "i-bbb": "g-growth", "i-ccc": "g-growth" },
+        "rules": []
+      },
+      "expect": {
+        "total_app": "1000",
+        "holdings": [
+          { "instrument_id": "i-aaa", "value_app": "620", "weight_pct": "62" },
+          { "instrument_id": "i-bbb", "value_app": "250", "weight_pct": "25" },
+          { "instrument_id": "i-ccc", "value_app": "130", "weight_pct": "13" }
+        ],
+        "groups": [
+          { "group_id": "g-core", "value_app": "620", "weight_pct": "62", "target_pct": "60", "drift_pct": "2", "outside_band": false },
+          { "group_id": "g-growth", "value_app": "380", "weight_pct": "38", "target_pct": "40", "drift_pct": "-2", "outside_band": false },
+          { "group_id": null, "value_app": "0", "weight_pct": "0", "target_pct": null, "drift_pct": null, "outside_band": false }
+        ],
+        "targets_ok": true,
+        "orders": [],
+        "breaches": [],
+        "warnings": []
+      }
+    },
+    {
+      "name": "rebalance_outside_band",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-aaa", "symbol": "AAA", "kind": "stock", "quantity": "400", "close": "100", "rate": "1", "value_app": "40000", "cost_app": "40000" },
+          { "instrument_id": "i-bbb", "symbol": "BBB", "kind": "stock", "quantity": "800", "close": "40", "rate": "1", "value_app": "32000", "cost_app": "30000" },
+          { "instrument_id": "i-ccc", "symbol": "CCC", "kind": "etf", "quantity": "1400", "close": "20", "rate": "1", "value_app": "28000", "cost_app": "28000" }
+        ],
+        "groups": [
+          { "id": "g-core", "name": "Core", "target_pct": "60", "band_pct": "5", "buy_instrument_id": null, "sort": 0 },
+          { "id": "g-growth", "name": "Growth", "target_pct": "40", "band_pct": "5", "buy_instrument_id": "i-ccc", "sort": 1 }
+        ],
+        "members": { "i-aaa": "g-core", "i-bbb": "g-core", "i-ccc": "g-growth" },
+        "rules": []
+      },
+      "expect": {
+        "total_app": "100000",
+        "holdings": [
+          { "instrument_id": "i-aaa", "value_app": "40000", "weight_pct": "40" },
+          { "instrument_id": "i-bbb", "value_app": "32000", "weight_pct": "32" },
+          { "instrument_id": "i-ccc", "value_app": "28000", "weight_pct": "28" }
+        ],
+        "groups": [
+          { "group_id": "g-core", "value_app": "72000", "weight_pct": "72", "target_pct": "60", "drift_pct": "12", "outside_band": true },
+          { "group_id": "g-growth", "value_app": "28000", "weight_pct": "28", "target_pct": "40", "drift_pct": "-12", "outside_band": true },
+          { "group_id": null, "value_app": "0", "weight_pct": "0", "target_pct": null, "drift_pct": null, "outside_band": false }
+        ],
+        "targets_ok": true,
+        "orders": [
+          { "instrument_id": "i-aaa", "side": "sell", "amount_app": "6600", "quantity": "66" },
+          { "instrument_id": "i-bbb", "side": "sell", "amount_app": "5320", "quantity": "133" },
+          { "instrument_id": "i-ccc", "side": "buy", "amount_app": "12000", "quantity": "600" }
+        ],
+        "breaches": [],
+        "warnings": []
+      }
+    },
+    {
+      "name": "inside_band_no_orders",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-aaa", "symbol": "AAA", "kind": "stock", "quantity": "63", "close": "100", "rate": "1", "value_app": "6300", "cost_app": "6000" },
+          { "instrument_id": "i-bbb", "symbol": "BBB", "kind": "etf", "quantity": "37", "close": "100", "rate": "1", "value_app": "3700", "cost_app": "4000" }
+        ],
+        "groups": [
+          { "id": "g-core", "name": "Core", "target_pct": "60", "band_pct": "5", "buy_instrument_id": null, "sort": 0 },
+          { "id": "g-growth", "name": "Growth", "target_pct": "40", "band_pct": "5", "buy_instrument_id": null, "sort": 1 }
+        ],
+        "members": { "i-aaa": "g-core", "i-bbb": "g-growth" },
+        "rules": []
+      },
+      "expect": {
+        "total_app": "10000",
+        "holdings": [
+          { "instrument_id": "i-aaa", "value_app": "6300", "weight_pct": "63" },
+          { "instrument_id": "i-bbb", "value_app": "3700", "weight_pct": "37" }
+        ],
+        "groups": [
+          { "group_id": "g-core", "value_app": "6300", "weight_pct": "63", "target_pct": "60", "drift_pct": "3", "outside_band": false },
+          { "group_id": "g-growth", "value_app": "3700", "weight_pct": "37", "target_pct": "40", "drift_pct": "-3", "outside_band": false },
+          { "group_id": null, "value_app": "0", "weight_pct": "0", "target_pct": null, "drift_pct": null, "outside_band": false }
+        ],
+        "targets_ok": true,
+        "orders": [],
+        "breaches": [],
+        "warnings": []
+      }
+    },
+    {
+      "name": "targets_not_100",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-aaa", "symbol": "AAA", "kind": "stock", "quantity": "80", "close": "100", "rate": "1", "value_app": "8000", "cost_app": "8000" },
+          { "instrument_id": "i-bbb", "symbol": "BBB", "kind": "etf", "quantity": "20", "close": "100", "rate": "1", "value_app": "2000", "cost_app": "2000" }
+        ],
+        "groups": [
+          { "id": "g-core", "name": "Core", "target_pct": "60", "band_pct": "5", "buy_instrument_id": null, "sort": 0 },
+          { "id": "g-growth", "name": "Growth", "target_pct": "30", "band_pct": "5", "buy_instrument_id": null, "sort": 1 }
+        ],
+        "members": { "i-aaa": "g-core", "i-bbb": "g-growth" },
+        "rules": []
+      },
+      "expect": {
+        "total_app": "10000",
+        "holdings": [
+          { "instrument_id": "i-aaa", "value_app": "8000", "weight_pct": "80" },
+          { "instrument_id": "i-bbb", "value_app": "2000", "weight_pct": "20" }
+        ],
+        "groups": [
+          { "group_id": "g-core", "value_app": "8000", "weight_pct": "80", "target_pct": "60", "drift_pct": "20", "outside_band": true },
+          { "group_id": "g-growth", "value_app": "2000", "weight_pct": "20", "target_pct": "30", "drift_pct": "-10", "outside_band": true },
+          { "group_id": null, "value_app": "0", "weight_pct": "0", "target_pct": null, "drift_pct": null, "outside_band": false }
+        ],
+        "targets_ok": false,
+        "orders": [],
+        "breaches": [],
+        "warnings": ["targets_sum"]
+      }
+    },
+    {
+      "name": "cash_only_buys",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-aaa", "symbol": "AAA", "kind": "stock", "quantity": "70", "close": "100", "rate": "1", "value_app": "7000", "cost_app": "6000" },
+          { "instrument_id": "i-bbb", "symbol": "BBB", "kind": "stock", "quantity": "100", "close": "20", "rate": "1", "value_app": "2000", "cost_app": "2000" },
+          { "instrument_id": "i-ccc", "symbol": "CCC", "kind": "etf", "quantity": "100", "close": "10", "rate": "1", "value_app": "1000", "cost_app": "1000" }
+        ],
+        "groups": [
+          { "id": "g-core", "name": "Core", "target_pct": "60", "band_pct": "5", "buy_instrument_id": null, "sort": 0 },
+          { "id": "g-growth", "name": "Growth", "target_pct": "30", "band_pct": "5", "buy_instrument_id": null, "sort": 1 },
+          { "id": "g-small", "name": "Small", "target_pct": "10", "band_pct": "5", "buy_instrument_id": null, "sort": 2 }
+        ],
+        "members": { "i-aaa": "g-core", "i-bbb": "g-growth", "i-ccc": "g-small" },
+        "rules": [],
+        "extra": { "kind": "cash", "amount_app": "1000" }
+      },
+      "expect": {
+        "total_app": "10000",
+        "holdings": [
+          { "instrument_id": "i-aaa", "value_app": "7000", "weight_pct": "70" },
+          { "instrument_id": "i-bbb", "value_app": "2000", "weight_pct": "20" },
+          { "instrument_id": "i-ccc", "value_app": "1000", "weight_pct": "10" }
+        ],
+        "groups": [
+          { "group_id": "g-core", "value_app": "7000", "weight_pct": "70", "target_pct": "60", "drift_pct": "10", "outside_band": true },
+          { "group_id": "g-growth", "value_app": "2000", "weight_pct": "20", "target_pct": "30", "drift_pct": "-10", "outside_band": true },
+          { "group_id": "g-small", "value_app": "1000", "weight_pct": "10", "target_pct": "10", "drift_pct": "0", "outside_band": false },
+          { "group_id": null, "value_app": "0", "weight_pct": "0", "target_pct": null, "drift_pct": null, "outside_band": false }
+        ],
+        "targets_ok": true,
+        "orders": [
+          { "instrument_id": "i-bbb", "side": "buy", "amount_app": "920", "quantity": "46" },
+          { "instrument_id": "i-ccc", "side": "buy", "amount_app": "70", "quantity": "7" }
+        ],
+        "breaches": [],
+        "warnings": []
+      }
+    },
+    {
+      "name": "stock_whole_units",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-bbb", "symbol": "BBB", "kind": "stock", "quantity": "10", "close": "333", "rate": "1", "value_app": "3330", "cost_app": "3000" }
+        ],
+        "groups": [
+          { "id": "g-core", "name": "Core", "target_pct": "100", "band_pct": "5", "buy_instrument_id": null, "sort": 0 }
+        ],
+        "members": { "i-bbb": "g-core" },
+        "rules": [],
+        "extra": { "kind": "cash", "amount_app": "1000" }
+      },
+      "expect": {
+        "total_app": "3330",
+        "holdings": [{ "instrument_id": "i-bbb", "value_app": "3330", "weight_pct": "100" }],
+        "groups": [
+          { "group_id": "g-core", "value_app": "3330", "weight_pct": "100", "target_pct": "100", "drift_pct": "0", "outside_band": false },
+          { "group_id": null, "value_app": "0", "weight_pct": "0", "target_pct": null, "drift_pct": null, "outside_band": false }
+        ],
+        "targets_ok": true,
+        "orders": [{ "instrument_id": "i-bbb", "side": "buy", "amount_app": "999", "quantity": "3" }],
+        "breaches": [],
+        "warnings": []
+      }
+    },
+    {
+      "name": "crypto_8_decimals",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-ccc", "symbol": "CCC", "kind": "crypto", "quantity": "0.1", "close": "30000", "rate": "1", "value_app": "3000", "cost_app": "2500" }
+        ],
+        "groups": [
+          { "id": "g-core", "name": "Core", "target_pct": "100", "band_pct": "5", "buy_instrument_id": null, "sort": 0 }
+        ],
+        "members": { "i-ccc": "g-core" },
+        "rules": [],
+        "extra": { "kind": "cash", "amount_app": "1000" }
+      },
+      "expect": {
+        "total_app": "3000",
+        "holdings": [{ "instrument_id": "i-ccc", "value_app": "3000", "weight_pct": "100" }],
+        "groups": [
+          { "group_id": "g-core", "value_app": "3000", "weight_pct": "100", "target_pct": "100", "drift_pct": "0", "outside_band": false },
+          { "group_id": null, "value_app": "0", "weight_pct": "0", "target_pct": null, "drift_pct": null, "outside_band": false }
+        ],
+        "targets_ok": true,
+        "orders": [{ "instrument_id": "i-ccc", "side": "buy", "amount_app": "1000", "quantity": "0.03333333" }],
+        "breaches": [],
+        "warnings": []
+      }
+    },
+    {
+      "name": "fx_rate",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-uuu", "symbol": "UUU", "kind": "stock", "quantity": "20", "close": "50", "rate": "1.1", "value_app": "909.09", "cost_app": "900" }
+        ],
+        "groups": [
+          { "id": "g-core", "name": "Core", "target_pct": "100", "band_pct": "5", "buy_instrument_id": null, "sort": 0 }
+        ],
+        "members": { "i-uuu": "g-core" },
+        "rules": [],
+        "extra": { "kind": "cash", "amount_app": "1100" }
+      },
+      "expect": {
+        "total_app": "909.09",
+        "holdings": [{ "instrument_id": "i-uuu", "value_app": "909.09", "weight_pct": "100" }],
+        "groups": [
+          { "group_id": "g-core", "value_app": "909.09", "weight_pct": "100", "target_pct": "100", "drift_pct": "0", "outside_band": false },
+          { "group_id": null, "value_app": "0", "weight_pct": "0", "target_pct": null, "drift_pct": null, "outside_band": false }
+        ],
+        "targets_ok": true,
+        "orders": [{ "instrument_id": "i-uuu", "side": "buy", "amount_app": "1090.909090909091", "quantity": "24" }],
+        "breaches": [],
+        "warnings": []
+      }
+    },
+    {
+      "name": "unknown_value",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-aaa", "symbol": "AAA", "kind": "stock", "quantity": "10", "close": "100", "rate": "1", "value_app": "1000", "cost_app": "900" },
+          { "instrument_id": "i-bbb", "symbol": "BBB", "kind": "stock", "quantity": "5", "close": null, "rate": null, "value_app": null, "cost_app": null }
+        ],
+        "groups": [
+          { "id": "g-core", "name": "Core", "target_pct": "100", "band_pct": "5", "buy_instrument_id": null, "sort": 0 }
+        ],
+        "members": { "i-aaa": "g-core", "i-bbb": "g-core" },
+        "rules": []
+      },
+      "expect": {
+        "total_app": "1000",
+        "holdings": [
+          { "instrument_id": "i-aaa", "value_app": "1000", "weight_pct": "100" },
+          { "instrument_id": "i-bbb", "value_app": null, "weight_pct": null }
+        ],
+        "groups": [
+          { "group_id": "g-core", "value_app": "1000", "weight_pct": "100", "target_pct": "100", "drift_pct": "0", "outside_band": false },
+          { "group_id": null, "value_app": "0", "weight_pct": "0", "target_pct": null, "drift_pct": null, "outside_band": false }
+        ],
+        "targets_ok": true,
+        "orders": [],
+        "breaches": [],
+        "warnings": ["unknown_value:BBB"]
+      }
+    },
+    {
+      "name": "ungrouped",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-aaa", "symbol": "AAA", "kind": "stock", "quantity": "8", "close": "100", "rate": "1", "value_app": "800", "cost_app": "800" },
+          { "instrument_id": "i-uuu", "symbol": "UUU", "kind": "stock", "quantity": "2", "close": "100", "rate": "1", "value_app": "200", "cost_app": "150" }
+        ],
+        "groups": [
+          { "id": "g-core", "name": "Core", "target_pct": "100", "band_pct": "5", "buy_instrument_id": null, "sort": 0 }
+        ],
+        "members": { "i-aaa": "g-core" },
+        "rules": []
+      },
+      "expect": {
+        "total_app": "1000",
+        "holdings": [
+          { "instrument_id": "i-aaa", "value_app": "800", "weight_pct": "80" },
+          { "instrument_id": "i-uuu", "value_app": "200", "weight_pct": "20" }
+        ],
+        "groups": [
+          { "group_id": "g-core", "value_app": "800", "weight_pct": "80", "target_pct": "100", "drift_pct": "-20", "outside_band": true },
+          { "group_id": null, "value_app": "200", "weight_pct": "20", "target_pct": null, "drift_pct": null, "outside_band": false }
+        ],
+        "targets_ok": true,
+        "orders": [{ "instrument_id": "i-aaa", "side": "buy", "amount_app": "200", "quantity": "2" }],
+        "breaches": [],
+        "warnings": ["ungrouped"]
+      }
+    },
+    {
+      "name": "no_buy_asset",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-aaa", "symbol": "AAA", "kind": "stock", "quantity": "10", "close": "100", "rate": "1", "value_app": "1000", "cost_app": "1000" }
+        ],
+        "groups": [
+          { "id": "g-core", "name": "Core", "target_pct": "50", "band_pct": "5", "buy_instrument_id": null, "sort": 0 },
+          { "id": "g-growth", "name": "Growth", "target_pct": "50", "band_pct": "5", "buy_instrument_id": null, "sort": 1 }
+        ],
+        "members": { "i-aaa": "g-core" },
+        "rules": []
+      },
+      "expect": {
+        "total_app": "1000",
+        "holdings": [{ "instrument_id": "i-aaa", "value_app": "1000", "weight_pct": "100" }],
+        "groups": [
+          { "group_id": "g-core", "value_app": "1000", "weight_pct": "100", "target_pct": "50", "drift_pct": "50", "outside_band": true },
+          { "group_id": "g-growth", "value_app": "0", "weight_pct": "0", "target_pct": "50", "drift_pct": "-50", "outside_band": true },
+          { "group_id": null, "value_app": "0", "weight_pct": "0", "target_pct": null, "drift_pct": null, "outside_band": false }
+        ],
+        "targets_ok": true,
+        "orders": [{ "instrument_id": "i-aaa", "side": "sell", "amount_app": "500", "quantity": "5" }],
+        "breaches": [],
+        "warnings": ["no_buy_asset:g-growth"]
+      }
+    },
+    {
+      "name": "buy_asset_not_member",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-aaa", "symbol": "AAA", "kind": "stock", "quantity": "6", "close": "100", "rate": "1", "value_app": "600", "cost_app": "600" },
+          { "instrument_id": "i-bbb", "symbol": "BBB", "kind": "stock", "quantity": "2", "close": "100", "rate": "1", "value_app": "200", "cost_app": "200" },
+          { "instrument_id": "i-ccc", "symbol": "CCC", "kind": "etf", "quantity": "2", "close": "100", "rate": "1", "value_app": "200", "cost_app": "200" }
+        ],
+        "groups": [
+          { "id": "g-core", "name": "Core", "target_pct": "50", "band_pct": "5", "buy_instrument_id": null, "sort": 0 },
+          { "id": "g-growth", "name": "Growth", "target_pct": "50", "band_pct": "5", "buy_instrument_id": "i-bbb", "sort": 1 }
+        ],
+        "members": { "i-aaa": "g-core", "i-ccc": "g-growth" },
+        "rules": []
+      },
+      "expect": {
+        "total_app": "1000",
+        "holdings": [
+          { "instrument_id": "i-aaa", "value_app": "600", "weight_pct": "60" },
+          { "instrument_id": "i-bbb", "value_app": "200", "weight_pct": "20" },
+          { "instrument_id": "i-ccc", "value_app": "200", "weight_pct": "20" }
+        ],
+        "groups": [
+          { "group_id": "g-core", "value_app": "600", "weight_pct": "60", "target_pct": "50", "drift_pct": "10", "outside_band": true },
+          { "group_id": "g-growth", "value_app": "400", "weight_pct": "40", "target_pct": "50", "drift_pct": "-10", "outside_band": true },
+          { "group_id": null, "value_app": "0", "weight_pct": "0", "target_pct": null, "drift_pct": null, "outside_band": false }
+        ],
+        "targets_ok": true,
+        "orders": [
+          { "instrument_id": "i-aaa", "side": "sell", "amount_app": "100", "quantity": "1" },
+          { "instrument_id": "i-bbb", "side": "buy", "amount_app": "100", "quantity": "1" }
+        ],
+        "breaches": [],
+        "warnings": []
+      }
+    },
+    {
+      "name": "buy_asset_not_held",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-aaa", "symbol": "AAA", "kind": "stock", "quantity": "10", "close": "100", "rate": "1", "value_app": "1000", "cost_app": "1000" }
+        ],
+        "groups": [
+          { "id": "g-core", "name": "Core", "target_pct": "50", "band_pct": "5", "buy_instrument_id": null, "sort": 0 },
+          { "id": "g-growth", "name": "Growth", "target_pct": "50", "band_pct": "5", "buy_instrument_id": "i-zzz", "sort": 1 }
+        ],
+        "members": { "i-aaa": "g-core" },
+        "rules": []
+      },
+      "expect": {
+        "total_app": "1000",
+        "holdings": [{ "instrument_id": "i-aaa", "value_app": "1000", "weight_pct": "100" }],
+        "groups": [
+          { "group_id": "g-core", "value_app": "1000", "weight_pct": "100", "target_pct": "50", "drift_pct": "50", "outside_band": true },
+          { "group_id": "g-growth", "value_app": "0", "weight_pct": "0", "target_pct": "50", "drift_pct": "-50", "outside_band": true },
+          { "group_id": null, "value_app": "0", "weight_pct": "0", "target_pct": null, "drift_pct": null, "outside_band": false }
+        ],
+        "targets_ok": true,
+        "orders": [{ "instrument_id": "i-aaa", "side": "sell", "amount_app": "500", "quantity": "5" }],
+        "breaches": [],
+        "warnings": ["no_price:i-zzz"]
+      }
+    },
+    {
+      "name": "breaches",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-aaa", "symbol": "AAA", "kind": "stock", "quantity": "40", "close": "100", "rate": "1", "value_app": "4000", "cost_app": "4000" },
+          { "instrument_id": "i-bbb", "symbol": "BBB", "kind": "stock", "quantity": "20", "close": "100", "rate": "1", "value_app": "2000", "cost_app": "3000" },
+          { "instrument_id": "i-ccc", "symbol": "CCC", "kind": "etf", "quantity": "40", "close": "100", "rate": "1", "value_app": "4000", "cost_app": "3000" }
+        ],
+        "groups": [
+          { "id": "g-core", "name": "Core", "target_pct": "50", "band_pct": "5", "buy_instrument_id": null, "sort": 0 },
+          { "id": "g-growth", "name": "Growth", "target_pct": "50", "band_pct": "5", "buy_instrument_id": null, "sort": 1 }
+        ],
+        "members": { "i-aaa": "g-core", "i-bbb": "g-core", "i-ccc": "g-growth" },
+        "rules": [
+          { "id": "r-5", "kind": "max_position_pct", "group_id": null, "threshold_pct": "1", "enabled": false },
+          { "id": "r-1", "kind": "max_position_pct", "group_id": null, "threshold_pct": "40", "enabled": true },
+          { "id": "r-2", "kind": "max_group_pct", "group_id": "g-core", "threshold_pct": "45", "enabled": true },
+          { "id": "r-3", "kind": "stop_loss_pct", "group_id": null, "threshold_pct": "20", "enabled": true },
+          { "id": "r-4", "kind": "max_trade_pct", "group_id": null, "threshold_pct": "10", "enabled": true }
+        ],
+        "extra": { "kind": "trade", "instrument_id": "i-ccc", "side": "buy", "amount_app": "2000" }
+      },
+      "expect": {
+        "total_app": "12000",
+        "holdings": [
+          { "instrument_id": "i-aaa", "value_app": "4000", "weight_pct": "33.333333333333" },
+          { "instrument_id": "i-bbb", "value_app": "2000", "weight_pct": "16.666666666667" },
+          { "instrument_id": "i-ccc", "value_app": "6000", "weight_pct": "50" }
+        ],
+        "groups": [
+          { "group_id": "g-core", "value_app": "6000", "weight_pct": "50", "target_pct": "50", "drift_pct": "0", "outside_band": false },
+          { "group_id": "g-growth", "value_app": "6000", "weight_pct": "50", "target_pct": "50", "drift_pct": "0", "outside_band": false },
+          { "group_id": null, "value_app": "0", "weight_pct": "0", "target_pct": null, "drift_pct": null, "outside_band": false }
+        ],
+        "targets_ok": true,
+        "orders": [],
+        "breaches": [
+          { "rule_id": "r-1", "kind": "max_position_pct", "subject": "i-ccc", "value_pct": "50", "threshold_pct": "40" },
+          { "rule_id": "r-2", "kind": "max_group_pct", "subject": "g-core", "value_pct": "50", "threshold_pct": "45" },
+          { "rule_id": "r-3", "kind": "stop_loss_pct", "subject": "i-bbb", "value_pct": "-33.333333333333", "threshold_pct": "20" },
+          { "rule_id": "r-4", "kind": "max_trade_pct", "subject": "trade", "value_pct": "20", "threshold_pct": "10" }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "name": "extra_trade_oversell",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-aaa", "symbol": "AAA", "kind": "stock", "quantity": "10", "close": "100", "rate": "1", "value_app": "1000", "cost_app": "1000" }
+        ],
+        "groups": [],
+        "members": {},
+        "rules": [],
+        "extra": { "kind": "trade", "instrument_id": "i-aaa", "side": "sell", "amount_app": "1500" }
+      },
+      "expect": { "error": "oversell" }
+    }
+  ],
+  "trade_check": [
+    {
+      "name": "ok_buy_inside_band",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-aaa", "symbol": "AAA", "kind": "stock", "quantity": "50", "close": "100", "rate": "1", "value_app": "5000", "cost_app": "5000" },
+          { "instrument_id": "i-bbb", "symbol": "BBB", "kind": "stock", "quantity": "10", "close": "100", "rate": "1", "value_app": "1000", "cost_app": "1000" },
+          { "instrument_id": "i-ccc", "symbol": "CCC", "kind": "etf", "quantity": "40", "close": "100", "rate": "1", "value_app": "4000", "cost_app": "4000" }
+        ],
+        "groups": [
+          { "id": "g-core", "name": "Core", "target_pct": "60", "band_pct": "5", "buy_instrument_id": "i-aaa", "sort": 0 },
+          { "id": "g-growth", "name": "Growth", "target_pct": "40", "band_pct": "5", "buy_instrument_id": null, "sort": 1 }
+        ],
+        "members": { "i-aaa": "g-core", "i-bbb": "g-core", "i-ccc": "g-growth" },
+        "rules": [{ "id": "r-1", "kind": "max_position_pct", "group_id": null, "threshold_pct": "55", "enabled": true }]
+      },
+      "trade": { "instrument_id": "i-ccc", "side": "buy", "amount_app": "100" },
+      "expect": "ok"
+    },
+    {
+      "name": "unknown_instrument",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-aaa", "symbol": "AAA", "kind": "stock", "quantity": "50", "close": "100", "rate": "1", "value_app": "5000", "cost_app": "5000" },
+          { "instrument_id": "i-bbb", "symbol": "BBB", "kind": "stock", "quantity": "10", "close": "100", "rate": "1", "value_app": "1000", "cost_app": "1000" },
+          { "instrument_id": "i-ccc", "symbol": "CCC", "kind": "etf", "quantity": "40", "close": "100", "rate": "1", "value_app": "4000", "cost_app": "4000" }
+        ],
+        "groups": [
+          { "id": "g-core", "name": "Core", "target_pct": "60", "band_pct": "5", "buy_instrument_id": "i-aaa", "sort": 0 },
+          { "id": "g-growth", "name": "Growth", "target_pct": "40", "band_pct": "5", "buy_instrument_id": null, "sort": 1 }
+        ],
+        "members": { "i-aaa": "g-core", "i-bbb": "g-core", "i-ccc": "g-growth" },
+        "rules": [{ "id": "r-1", "kind": "max_position_pct", "group_id": null, "threshold_pct": "55", "enabled": true }]
+      },
+      "trade": { "instrument_id": "i-zzz", "side": "buy", "amount_app": "100" },
+      "expect": "unknown_instrument"
+    },
+    {
+      "name": "unknown_instrument_empty_id",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-aaa", "symbol": "AAA", "kind": "stock", "quantity": "50", "close": "100", "rate": "1", "value_app": "5000", "cost_app": "5000" },
+          { "instrument_id": "i-bbb", "symbol": "BBB", "kind": "stock", "quantity": "10", "close": "100", "rate": "1", "value_app": "1000", "cost_app": "1000" },
+          { "instrument_id": "i-ccc", "symbol": "CCC", "kind": "etf", "quantity": "40", "close": "100", "rate": "1", "value_app": "4000", "cost_app": "4000" }
+        ],
+        "groups": [
+          { "id": "g-core", "name": "Core", "target_pct": "60", "band_pct": "5", "buy_instrument_id": "i-aaa", "sort": 0 },
+          { "id": "g-growth", "name": "Growth", "target_pct": "40", "band_pct": "5", "buy_instrument_id": null, "sort": 1 }
+        ],
+        "members": { "i-aaa": "g-core", "i-bbb": "g-core", "i-ccc": "g-growth" },
+        "rules": [{ "id": "r-1", "kind": "max_position_pct", "group_id": null, "threshold_pct": "55", "enabled": true }]
+      },
+      "trade": { "instrument_id": "", "side": "buy", "amount_app": "100" },
+      "expect": "unknown_instrument"
+    },
+    {
+      "name": "oversell",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-aaa", "symbol": "AAA", "kind": "stock", "quantity": "50", "close": "100", "rate": "1", "value_app": "5000", "cost_app": "5000" },
+          { "instrument_id": "i-bbb", "symbol": "BBB", "kind": "stock", "quantity": "10", "close": "100", "rate": "1", "value_app": "1000", "cost_app": "1000" },
+          { "instrument_id": "i-ccc", "symbol": "CCC", "kind": "etf", "quantity": "40", "close": "100", "rate": "1", "value_app": "4000", "cost_app": "4000" }
+        ],
+        "groups": [
+          { "id": "g-core", "name": "Core", "target_pct": "60", "band_pct": "5", "buy_instrument_id": "i-aaa", "sort": 0 },
+          { "id": "g-growth", "name": "Growth", "target_pct": "40", "band_pct": "5", "buy_instrument_id": null, "sort": 1 }
+        ],
+        "members": { "i-aaa": "g-core", "i-bbb": "g-core", "i-ccc": "g-growth" },
+        "rules": [{ "id": "r-1", "kind": "max_position_pct", "group_id": null, "threshold_pct": "55", "enabled": true }]
+      },
+      "trade": { "instrument_id": "i-bbb", "side": "sell", "amount_app": "2000" },
+      "expect": "oversell"
+    },
+    {
+      "name": "new_breach_position",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-aaa", "symbol": "AAA", "kind": "stock", "quantity": "50", "close": "100", "rate": "1", "value_app": "5000", "cost_app": "5000" },
+          { "instrument_id": "i-bbb", "symbol": "BBB", "kind": "stock", "quantity": "10", "close": "100", "rate": "1", "value_app": "1000", "cost_app": "1000" },
+          { "instrument_id": "i-ccc", "symbol": "CCC", "kind": "etf", "quantity": "40", "close": "100", "rate": "1", "value_app": "4000", "cost_app": "4000" }
+        ],
+        "groups": [
+          { "id": "g-core", "name": "Core", "target_pct": "60", "band_pct": "5", "buy_instrument_id": "i-aaa", "sort": 0 },
+          { "id": "g-growth", "name": "Growth", "target_pct": "40", "band_pct": "5", "buy_instrument_id": null, "sort": 1 }
+        ],
+        "members": { "i-aaa": "g-core", "i-bbb": "g-core", "i-ccc": "g-growth" },
+        "rules": [{ "id": "r-1", "kind": "max_position_pct", "group_id": null, "threshold_pct": "55", "enabled": true }]
+      },
+      "trade": { "instrument_id": "i-aaa", "side": "buy", "amount_app": "2000" },
+      "expect": "new_breach:r-1"
+    },
+    {
+      "name": "existing_breach_smaller_ok",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-aaa", "symbol": "AAA", "kind": "stock", "quantity": "60", "close": "100", "rate": "1", "value_app": "6000", "cost_app": "6000" },
+          { "instrument_id": "i-ccc", "symbol": "CCC", "kind": "etf", "quantity": "40", "close": "100", "rate": "1", "value_app": "4000", "cost_app": "4000" }
+        ],
+        "groups": [
+          { "id": "g-core", "name": "Core", "target_pct": "60", "band_pct": "5", "buy_instrument_id": null, "sort": 0 },
+          { "id": "g-growth", "name": "Growth", "target_pct": "40", "band_pct": "5", "buy_instrument_id": null, "sort": 1 }
+        ],
+        "members": { "i-aaa": "g-core", "i-ccc": "g-growth" },
+        "rules": [{ "id": "r-1", "kind": "max_position_pct", "group_id": null, "threshold_pct": "55", "enabled": true }]
+      },
+      "trade": { "instrument_id": "i-aaa", "side": "sell", "amount_app": "500" },
+      "expect": "ok"
+    },
+    {
+      "name": "band_worse",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-aaa", "symbol": "AAA", "kind": "stock", "quantity": "50", "close": "100", "rate": "1", "value_app": "5000", "cost_app": "5000" },
+          { "instrument_id": "i-bbb", "symbol": "BBB", "kind": "stock", "quantity": "10", "close": "100", "rate": "1", "value_app": "1000", "cost_app": "1000" },
+          { "instrument_id": "i-ccc", "symbol": "CCC", "kind": "etf", "quantity": "40", "close": "100", "rate": "1", "value_app": "4000", "cost_app": "4000" }
+        ],
+        "groups": [
+          { "id": "g-core", "name": "Core", "target_pct": "60", "band_pct": "5", "buy_instrument_id": "i-aaa", "sort": 0 },
+          { "id": "g-growth", "name": "Growth", "target_pct": "40", "band_pct": "5", "buy_instrument_id": null, "sort": 1 }
+        ],
+        "members": { "i-aaa": "g-core", "i-bbb": "g-core", "i-ccc": "g-growth" },
+        "rules": [{ "id": "r-1", "kind": "max_position_pct", "group_id": null, "threshold_pct": "55", "enabled": true }]
+      },
+      "trade": { "instrument_id": "i-bbb", "side": "buy", "amount_app": "1500" },
+      "expect": "band:g-core"
+    },
+    {
+      "name": "buy_asset_not_member_ok",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-aaa", "symbol": "AAA", "kind": "stock", "quantity": "6", "close": "100", "rate": "1", "value_app": "600", "cost_app": "600" },
+          { "instrument_id": "i-bbb", "symbol": "BBB", "kind": "stock", "quantity": "2", "close": "100", "rate": "1", "value_app": "200", "cost_app": "200" },
+          { "instrument_id": "i-ccc", "symbol": "CCC", "kind": "etf", "quantity": "2", "close": "100", "rate": "1", "value_app": "200", "cost_app": "200" }
+        ],
+        "groups": [
+          { "id": "g-core", "name": "Core", "target_pct": "50", "band_pct": "5", "buy_instrument_id": null, "sort": 0 },
+          { "id": "g-growth", "name": "Growth", "target_pct": "50", "band_pct": "5", "buy_instrument_id": "i-bbb", "sort": 1 }
+        ],
+        "members": { "i-aaa": "g-core", "i-ccc": "g-growth" },
+        "rules": []
+      },
+      "trade": { "instrument_id": "i-bbb", "side": "buy", "amount_app": "300" },
+      "expect": "ok"
+    },
+    {
+      "name": "sell_unknown_value",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-aaa", "symbol": "AAA", "kind": "stock", "quantity": "5", "close": "100", "rate": "1", "value_app": "500", "cost_app": "500" },
+          { "instrument_id": "i-bbb", "symbol": "BBB", "kind": "stock", "quantity": "5", "close": null, "rate": null, "value_app": null, "cost_app": null }
+        ],
+        "groups": [],
+        "members": {},
+        "rules": []
+      },
+      "trade": { "instrument_id": "i-bbb", "side": "sell", "amount_app": "1000" },
+      "expect": "unknown_value"
+    },
+    {
+      "name": "buy_unknown_value",
+      "input": {
+        "holdings": [
+          { "instrument_id": "i-aaa", "symbol": "AAA", "kind": "stock", "quantity": "5", "close": "100", "rate": "1", "value_app": "500", "cost_app": "500" },
+          { "instrument_id": "i-bbb", "symbol": "BBB", "kind": "stock", "quantity": "5", "close": null, "rate": null, "value_app": null, "cost_app": null }
+        ],
+        "groups": [],
+        "members": {},
+        "rules": []
+      },
+      "trade": { "instrument_id": "i-bbb", "side": "buy", "amount_app": "1000" },
+      "expect": "unknown_value"
+    }
+  ]
+}

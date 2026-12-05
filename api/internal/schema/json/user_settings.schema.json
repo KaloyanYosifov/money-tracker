@@ -29,6 +29,7 @@
     "theme": { "type": "string", "enum": ["light", "dark", "system"] },
     "summary_font": { "type": "string", "enum": ["mono", "system"] },
     "icon_style": { "type": "string", "enum": ["filled", "outline"] },
-    "insights_enabled": { "type": "boolean" }
+    "insights_enabled": { "type": "boolean" },
+    "alert_topic": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9_-]{20,64}$" }
   }
 }

@@ -359,3 +359,69 @@ After 5 failures in a row, the worker tries an instrument only once a day. To fe
 kubectl -n money-tracker exec money-tracker-db-1 -c postgres -- psql -d money -c \
   "UPDATE instruments SET last_attempt_at = NULL, failed_at = NULL, fail_count = 0 WHERE symbol = '<symbol>'"
 ```
+
+## Rule alerts
+
+When a saved price breaks a plan rule of a user, the API sends a push through [ntfy](https://ntfy.sh). The price worker in `mtapi serve` runs the rule check after each saved price. These settings control the sender:
+
+| Variable | Default | Use |
+|---|---|---|
+| `NTFY_URL` | `https://ntfy.sh` | The base URL of the ntfy server. It must start with `http://` or `https://`. |
+| `NTFY_TOKEN` | empty | An access token for the ntfy server. When it is set, the API sends it as `Authorization: Bearer`. |
+
+Each user who turns on "Rule alerts" in Settings has a random topic in `user_settings.alert_topic`. The user subscribes to this topic in the ntfy app. A null topic means that alerts are off. On ntfy.sh, a person who knows a topic can read its messages. For this reason, the push text has only the rule and the symbol, and never an amount, a quantity or a weight.
+
+The API sends one alert for each breach. The same rule and subject alert again only after the breach clears. The server-only table `rule_alerts` keeps this state. A failed send writes no state, so the next check tries again.
+
+To change to a self-hosted ntfy server:
+
+1. Set `NTFY_URL` in `k8s/money-tracker/api.yaml` of home-infrastructure to the URL of the server.
+2. If the server needs authentication, make a token on the server and put it in the `money-tracker-api` secret as `NTFY_TOKEN`. Add an `NTFY_TOKEN` env entry with a `secretKeyRef` to this key to the `serve` container.
+3. Apply the manifest and restart `deploy/money-tracker-api`.
+4. Tell each user to add the new server in the ntfy app and to subscribe to the same topic there.
+
+`GET /metrics` on the API port counts each send in `mtapi_alerts_sent_total{result}`, with the results `ok` and `failed`. The `MoneyTrackerAlertSendFailing` alert in home-infrastructure fires when a send failed in the last hour. Then a user did not get a push for a broken rule. To find the reason, read the `rule alert send failed` lines in the logs:
+
+```sh
+kubectl -n money-tracker logs deploy/money-tracker-api -c api | grep 'rule alert send failed'
+```
+
+The usual reasons are that the ntfy server is down, rate-limits the API, or does not accept the token.
+
+## AI advisor
+
+The AI advisor writes the cards of source `advisor`: trades inside the user's plan, target and rule changes, and lessons from closed trades. Each run is a row in `advisor_runs`. A run is added in two ways:
+
+- "Run now" on the AI Insights page inserts a pending row. The row syncs to the server.
+- On Mondays, the CronJob `money-tracker-insights` inserts a pending row for each user who turned on AI Insights and has a trade on or before the day of the run. A user who has a pending row gets no second one.
+
+A user has one pending row at most. The worker runs the advisor for a user at most once in 6 hours. A pending row that starts less than 6 hours after the user's last done run fails with "You can run the advisor once every 6 hours." A failed run does not start a wait. A row that stays pending for more than 24 hours fails with "AI is not available now. Try again later."
+
+The worker runs in `mtapi serve` when `AI_BASE_URL` is set. Every 5 seconds, it locks one due row (`FOR UPDATE SKIP LOCKED`), so two API pods do not process the same run. For each run, it makes two gateway calls:
+
+1. `portfolio_news` gets only the symbols and kinds of the user's holdings. This is the only task with WebSearch on. WebFetch is off. If this call fails, the run continues with no news.
+2. `portfolio_advice` gets the holdings, the plan, the closed trades and the news. Its tools are off.
+
+The API checks each card before it writes it. A trade card must pass the plan engine with the rules that are in the database. A card with an unknown id, a target change that does not add up to 100, or a number that is not in the data is dropped. The new cards replace the open `advisor` cards. If the advice call fails, the worker tries again after 1 minute and after 5 minutes. After the third failure, the row is `failed` with "AI is not available now. Try again later."
+
+To insert the Monday runs manually, on any day:
+
+```sh
+kubectl -n money-tracker exec deploy/money-tracker-api -c api -- \
+  /mtapi insights run --advisor
+```
+
+This command needs only the database. The worker processes the rows after that.
+
+`GET /metrics` on the API port counts the finished runs in `mtapi_advisor_runs_total{result}`, with the results `done`, `failed` and `rejected`. A `rejected` run is a run that the user started while AI Insights was off, or less than 6 hours after a done run. The `MoneyTrackerAdvisorRunsFailing` alert in home-infrastructure fires when a run failed in the last 6 hours. Rejected runs do not fire it. To find the reason, read the `error` column of the failed rows:
+
+```sh
+kubectl -n money-tracker exec money-tracker-db-1 -c postgres -- psql -d money -c \
+  "SELECT id, user_id, error, attempts, created_at, finished_at FROM advisor_runs WHERE status = 'failed' ORDER BY finished_at DESC LIMIT 20"
+```
+
+- "AI is not available now. Try again later." with `attempts` 3: the gateway failed three times. Read the `advisor attempt failed` lines in the logs of `deploy/money-tracker-api` and the logs of `deploy/money-tracker-ai`. If the Claude token is not valid, see [Rotate the Claude token](#rotate-the-claude-token).
+- "AI is not available now. Try again later." with `attempts` 0: the row stayed pending for more than 24 hours. Check that the API pod runs and that `AI_BASE_URL` is set.
+- "AI Insights is turned off." or "You can run the advisor once every 6 hours.": the user turned off AI Insights, or started a run too soon. These rows count as `rejected`, not `failed`. This is not a server problem.
+
+The `advisor run failed` lines in the API logs show runs whose data could not be read. These runs count as a failed attempt and get the same retries.

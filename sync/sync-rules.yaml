@@ -14,6 +14,10 @@ bucket_definitions:
       - SELECT * FROM insight_questions WHERE user_id = bucket.user_id
       - SELECT * FROM trades WHERE user_id = bucket.user_id
       - SELECT * FROM swaps WHERE user_id = bucket.user_id
+      - SELECT * FROM portfolio_groups WHERE user_id = bucket.user_id
+      - SELECT * FROM portfolio_group_members WHERE user_id = bucket.user_id
+      - SELECT * FROM portfolio_rules WHERE user_id = bucket.user_id
+      - SELECT * FROM advisor_runs WHERE user_id = bucket.user_id
   instrument_data:
     parameters: SELECT instrument_id FROM user_instruments WHERE user_id = request.user_id()
     data:

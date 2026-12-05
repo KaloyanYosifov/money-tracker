@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "portfolio_group.schema.json",
+  "title": "PortfolioGroup",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "user_id", "name", "target_pct", "band_pct", "sort"],
+  "properties": {
+    "id": { "type": "string", "format": "uuid" },
+    "user_id": { "type": "string", "format": "uuid" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "target_pct": { "type": "string", "pattern": "^(100(\\.0{1,2})?|\\d{1,2}(\\.\\d{1,2})?)$" },
+    "band_pct": { "type": "string", "pattern": "^(100(\\.0{1,2})?|\\d{1,2}(\\.\\d{1,2})?)$" },
+    "buy_instrument_id": { "type": ["string", "null"], "format": "uuid" },
+    "sort": { "type": "integer", "minimum": 0, "maximum": 1000 },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "readOnly": true,
+      "description": "Set by the server."
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "readOnly": true,
+      "description": "Set by the server."
+    }
+  }
+}
