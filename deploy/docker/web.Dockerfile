@@ -15,7 +15,8 @@ WORKDIR /src/app
 RUN npx powersync-web copy-assets \
     && npx expo export --platform web --output-dir dist
 
-FROM nginxinc/nginx-unprivileged:1.30.6-alpine
+# Mainline: no stable 1.30 image has the nginx 1.30.7 security fixes.
+FROM nginxinc/nginx-unprivileged:1.31.7-alpine
 # The base image can lag behind the Alpine security fixes.
 USER root
 RUN apk upgrade --no-cache
