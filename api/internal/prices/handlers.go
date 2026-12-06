@@ -11,10 +11,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/KaloyanYosifov/go-shares/auth"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/KaloyanYosifov/money-tracker/api/internal/auth"
 )
 
 var symbolPattern = regexp.MustCompile(`^[A-Za-z0-9.^=-]{1,20}$`)

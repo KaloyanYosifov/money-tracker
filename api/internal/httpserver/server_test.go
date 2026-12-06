@@ -24,6 +24,7 @@ func newTestHandler(t *testing.T) http.Handler {
 		ListenAddr:    ":0",
 		CORSOrigins:   []string{"http://localhost:8081"},
 		JWTPrivateKey: key,
+		JWTIssuer:     "https://money.example.com",
 	}
 	return New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), nil).Handler
 }

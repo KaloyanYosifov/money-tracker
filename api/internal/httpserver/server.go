@@ -7,13 +7,16 @@ import (
 	"slices"
 	"time"
 
+	"github.com/KaloyanYosifov/go-shares/auth"
+	"github.com/KaloyanYosifov/go-shares/httpx"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/KaloyanYosifov/money-tracker/api/internal/auth"
+	mtauth "github.com/KaloyanYosifov/money-tracker/api/internal/auth"
 	"github.com/KaloyanYosifov/money-tracker/api/internal/config"
 	"github.com/KaloyanYosifov/money-tracker/api/internal/metrics"
 	"github.com/KaloyanYosifov/money-tracker/api/internal/prices"
 	"github.com/KaloyanYosifov/money-tracker/api/internal/sync"
+	mtusers "github.com/KaloyanYosifov/money-tracker/api/internal/users"
 )
 
 const maxBodyBytes = 1 << 20
@@ -28,13 +31,16 @@ func New(cfg *config.Config, logger *slog.Logger, pool *pgxpool.Pool) *http.Serv
 	})
 	// The web nginx proxies only /api/, so /metrics is reachable only in the cluster.
 	mux.Handle("GET /metrics", metrics.Handler())
+	authCfg := mtauth.Config(cfg.JWTIssuer)
 	authHandlers := auth.NewHandlers(auth.Deps{
-		Pool:         pool,
-		Tokens:       auth.NewTokens(cfg.JWTPrivateKey, cfg.JWTIssuer),
-		TOTPKey:      cfg.TOTPEncKey,
-		CookieSecure: cfg.CookieSecure,
-		TOTPDisabled: cfg.TOTPDisabled,
-		ClientIP:     func(r *http.Request) netip.Addr { return ClientIP(r, cfg.TrustedProxyCIDRs) },
+		Pool:              pool,
+		Tokens:            auth.NewTokens(cfg.JWTPrivateKey, cfg.JWTIssuer, authCfg.Audiences),
+		TOTPKey:           cfg.TOTPEncKey,
+		CookieSecure:      cfg.CookieSecure,
+		TOTPDisabled:      cfg.TOTPDisabled,
+		ClientIP:          func(r *http.Request) netip.Addr { return httpx.ClientIP(r, cfg.TrustedProxyCIDRs) },
+		Config:            authCfg,
+		OnInviteConfirmed: mtusers.OnInviteConfirmed,
 	})
 	authHandlers.Register(mux)
 	mux.Handle("POST /api/sync/upload", authHandlers.RequireUser(sync.NewUploadHandler(pool, logger)))

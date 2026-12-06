@@ -8,13 +8,18 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
-	"github.com/KaloyanYosifov/money-tracker/api/internal/auth"
+	"github.com/KaloyanYosifov/go-shares/auth"
+	"github.com/KaloyanYosifov/go-shares/users"
+
 	"github.com/KaloyanYosifov/money-tracker/api/internal/db"
-	"github.com/KaloyanYosifov/money-tracker/api/internal/users"
+	mtusers "github.com/KaloyanYosifov/money-tracker/api/internal/users"
 )
+
+var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
 
 const adminUsage = `usage:
   mtapi admin invite --email <e> --currency <ISO> [--role admin|user]
@@ -63,10 +68,14 @@ func admin(args []string, out io.Writer) error {
 	}
 	defer pool.Close()
 	store := users.NewStore(pool)
+	store.ResetMeta = mtusers.ResetMeta
 
 	switch cmd {
 	case "invite":
-		token, err := store.CreateInvite(ctx, *email, *currency, *role)
+		if !currencyCode.MatchString(*currency) {
+			return fmt.Errorf("currency %q is not an ISO 4217 code", *currency)
+		}
+		token, err := store.CreateInvite(ctx, *email, *role, map[string]string{"currency": *currency})
 		if err != nil {
 			return err
 		}

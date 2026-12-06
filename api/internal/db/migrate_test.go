@@ -211,3 +211,105 @@ func TestInsightSourceMigrationDownWritesTombstones(t *testing.T) {
 		t.Fatalf("migrate up again: %v", err)
 	}
 }
+
+func TestInviteMetaMigration(t *testing.T) {
+	pool := testutil.StartPostgres(t)
+	ctx := context.Background()
+
+	conn, err := sql.Open("pgx", pool.Config().ConnString())
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer conn.Close()
+	provider, err := goose.NewProvider(goose.DialectPostgres, conn, os.DirFS("migrations"))
+	if err != nil {
+		t.Fatalf("create provider: %v", err)
+	}
+
+	if _, err := provider.DownTo(ctx, 13); err != nil {
+		t.Fatalf("migrate down to 13: %v", err)
+	}
+	tokenHash := []byte("invite-meta-token")
+	_, err = pool.Exec(ctx,
+		`INSERT INTO invites (token_hash, email, currency_code, role, expires_at)
+		 VALUES ($1, 'meta@example.com', 'EUR', 'user', now() + interval '1 day')`, tokenHash)
+	if err != nil {
+		t.Fatalf("insert invite: %v", err)
+	}
+
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatalf("migrate up again: %v", err)
+	}
+
+	var currency string
+	if err := pool.QueryRow(ctx, "SELECT meta ->> 'currency' FROM invites WHERE token_hash = $1", tokenHash).Scan(&currency); err != nil {
+		t.Fatalf("read invite meta: %v", err)
+	}
+	if currency != "EUR" {
+		t.Errorf("invite meta currency = %q, want EUR", currency)
+	}
+
+	var hasColumn bool
+	err = pool.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM information_schema.columns
+		 WHERE table_schema = 'public' AND table_name = 'invites' AND column_name = 'currency_code')`).Scan(&hasColumn)
+	if err != nil {
+		t.Fatalf("check column: %v", err)
+	}
+	if hasColumn {
+		t.Error("column invites.currency_code still exists")
+	}
+}
+
+func TestInviteMetaMigrationDown(t *testing.T) {
+	pool := testutil.StartPostgres(t)
+	ctx := context.Background()
+
+	_, err := pool.Exec(ctx, `
+		INSERT INTO users (id, email, password_hash, role)
+		VALUES ('00000000-0000-0000-0000-000000000001', 'reset@example.com', 'x', 'user');
+		INSERT INTO user_settings (id, user_id, currency_code, time_period, week_start_day, month_start_day,
+			year_start_month, budget_mode, carry_over, hide_future, show_note, theme, summary_font, icon_style)
+		VALUES ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001', 'BGN',
+			'month', 1, 1, 1, false, false, false, false, 'system', 'default', 'default');
+		INSERT INTO invites (token_hash, email, meta, role, expires_at) VALUES
+			('with-currency', 'new@example.com', '{"currency": "EUR"}', 'user', now() + interval '1 day'),
+			('from-settings', 'reset@example.com', '{}', 'user', now() + interval '1 day'),
+			('no-currency', 'nobody@example.com', '{}', 'user', now() + interval '1 day')`)
+	if err != nil {
+		t.Fatalf("insert invites: %v", err)
+	}
+
+	conn, err := sql.Open("pgx", pool.Config().ConnString())
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer conn.Close()
+	provider, err := goose.NewProvider(goose.DialectPostgres, conn, os.DirFS("migrations"))
+	if err != nil {
+		t.Fatalf("create provider: %v", err)
+	}
+	if _, err := provider.DownTo(ctx, 13); err != nil {
+		t.Fatalf("migrate down to 13: %v", err)
+	}
+
+	rows, err := pool.Query(ctx, "SELECT convert_from(token_hash, 'UTF8'), currency_code FROM invites ORDER BY 1")
+	if err != nil {
+		t.Fatalf("read invites: %v", err)
+	}
+	got := map[string]string{}
+	for rows.Next() {
+		var token, currency string
+		if err := rows.Scan(&token, &currency); err != nil {
+			t.Fatalf("scan invite: %v", err)
+		}
+		got[token] = currency
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("read invites: %v", err)
+	}
+	want := map[string]string{"with-currency": "EUR", "from-settings": "BGN"}
+	if len(got) != len(want) || got["with-currency"] != "EUR" || got["from-settings"] != "BGN" {
+		t.Errorf("invites after down = %v, want %v", got, want)
+	}
+}

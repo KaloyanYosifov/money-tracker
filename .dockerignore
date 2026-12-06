@@ -11,3 +11,5 @@ e2e/playwright-report
 deploy/compose/*.env
 *.secret.plaintext.yaml
 docs
+api/go.work
+api/go.work.sum

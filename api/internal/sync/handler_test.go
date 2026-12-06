@@ -14,9 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/KaloyanYosifov/go-shares/auth"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/KaloyanYosifov/money-tracker/api/internal/auth"
+	mtauth "github.com/KaloyanYosifov/money-tracker/api/internal/auth"
 	"github.com/KaloyanYosifov/money-tracker/api/internal/schema"
 	"github.com/KaloyanYosifov/money-tracker/api/internal/sync"
 	"github.com/KaloyanYosifov/money-tracker/api/internal/testutil"
@@ -34,8 +35,9 @@ func newUploadEnv(t *testing.T, pool *pgxpool.Pool) *uploadEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tokens := auth.NewTokens(key, "https://money.example.com")
-	h := auth.NewHandlers(auth.Deps{Pool: pool, Tokens: tokens})
+	authCfg := mtauth.Config("https://money.example.com")
+	tokens := auth.NewTokens(key, authCfg.Issuer, authCfg.Audiences)
+	h := auth.NewHandlers(auth.Deps{Pool: pool, Tokens: tokens, Config: authCfg})
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	return &uploadEnv{
 		handler: h.RequireUser(sync.NewUploadHandler(pool, logger)),
