@@ -9,7 +9,7 @@ IOS_API_URL ?= https://money.kyosifov.com
 IOS_POWERSYNC_URL ?= https://money-sync.kyosifov.com
 IOS_AUTH_ISSUER ?= https://auth.kyosifov.com
 
-.PHONY: setup generate check-generated test-api test-app test stack-up stack-up-no-otp stack-down invite import ios-device e2e-stack-up e2e-stack-down e2e-web e2e-ios e2e-cross
+.PHONY: vulncheck gosec npm-audit security setup generate check-generated test-api test-app test stack-up stack-up-no-otp stack-down invite import ios-device e2e-stack-up e2e-stack-down e2e-web e2e-ios e2e-cross
 
 setup:
 	./scripts/setup-macos.sh
@@ -28,6 +28,24 @@ test-app:
 	npm --workspace app test
 
 test: test-api test-app
+
+GOVULNCHECK_VERSION := v1.10.0
+GOSEC_VERSION := v2.30.0
+GO_MODULES := api ai
+
+vulncheck:
+	$(foreach m,$(GO_MODULES),go -C $(m) run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./... &&) true
+
+gosec:
+	$(foreach m,$(GO_MODULES),go -C $(m) run github.com/securego/gosec/v2/cmd/gosec@$(GOSEC_VERSION) ./... &&) true
+
+# No patched release exists for these. braces is a DoS on glob patterns in the
+# metro and jest tooling. node-forge is used only for expo-updates code signing,
+# which the app does not use.
+npm-audit:
+	npx --yes audit-ci@7.1.0 --high --allowlist GHSA-vfj7-8cjw-p6xm GHSA-86w9-cpqp-85rv
+
+security: vulncheck gosec npm-audit
 
 # The compose files load dev.env. A fresh checkout gets it from the example.
 $(DEV_ENV):

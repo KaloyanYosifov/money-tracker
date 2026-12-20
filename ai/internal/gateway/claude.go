@@ -32,7 +32,7 @@ type CLIRunner struct{}
 // on stdin, because 90 days of transactions can be larger than the argument
 // limit.
 func (CLIRunner) Run(ctx context.Context, args []string, stdin string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, "claude", args...)
+	cmd := exec.CommandContext(ctx, "claude", args...) // #nosec G204 -- a fixed binary, the gateway builds the args
 	cmd.Stdin = strings.NewReader(stdin)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

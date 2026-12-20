@@ -89,7 +89,7 @@ func healthcheck() error {
 		addr = "localhost" + addr
 	}
 	client := &http.Client{Timeout: 2 * time.Second}
-	resp, err := client.Get("http://" + addr + "/healthz")
+	resp, err := client.Get("http://" + addr + "/healthz") // #nosec G704 -- LISTEN_ADDR of this process
 	if err != nil {
 		return err
 	}

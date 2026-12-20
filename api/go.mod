@@ -2,7 +2,7 @@ module github.com/KaloyanYosifov/money-tracker/api
 
 go 1.26.0
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	github.com/KaloyanYosifov/auth v0.0.0-20261210021835-de1ab877bfa5

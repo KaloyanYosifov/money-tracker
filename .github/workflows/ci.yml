@@ -37,8 +37,6 @@ jobs:
       - run: go vet ./...
       # testcontainers uses the Docker daemon of the runner.
       - run: go test -race ./...
-      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
-      - run: go run github.com/securego/gosec/v2/cmd/gosec@v2.29.0 ./...
 
   app:
     runs-on: ubuntu-latest
@@ -52,12 +50,21 @@ jobs:
       - run: npm --workspace app run lint
       - run: npm --workspace app test
       - run: npx --workspace app tsc --noEmit
-      # No patched release exists for these. braces is a DoS on glob patterns in the
-      # metro and jest tooling. node-forge is used only for expo-updates code signing,
-      # which the app does not use.
-      - run: >-
-          npx --yes audit-ci@7.1.0 --high
-          --allowlist GHSA-vfj7-8cjw-p6xm GHSA-86w9-cpqp-85rv
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: |
+            api/go.sum
+            ai/go.sum
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+      - run: make security
 
   e2e-web:
     runs-on: ubuntu-latest
