@@ -48,7 +48,7 @@ services:
 
   # The central auth service, with its own database in the same Postgres.
   auth-migrate:
-    image: ${AUTH_SERVER_IMAGE:-kyosifov/auth-server:latest}
+    image: ${AUTH_SERVER_IMAGE:-kyosifov/auth-server:v0.1.0}
     command: ["migrate"]
     env_file: auth.env
     volumes:
@@ -59,7 +59,7 @@ services:
         condition: service_healthy
 
   auth:
-    image: ${AUTH_SERVER_IMAGE:-kyosifov/auth-server:latest}
+    image: ${AUTH_SERVER_IMAGE:-kyosifov/auth-server:v0.1.0}
     command: ["serve"]
     env_file: auth.env
     volumes:
