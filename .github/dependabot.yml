@@ -12,8 +12,19 @@ updates:
     directory: /api
     schedule:
       interval: weekly
+  - package-ecosystem: gomod
+    directory: /ai
+    schedule:
+      interval: weekly
   - package-ecosystem: docker
     directory: /deploy/docker
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: golang
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+  - package-ecosystem: docker-compose
+    directory: /deploy/compose
     schedule:
       interval: weekly
   - package-ecosystem: github-actions
