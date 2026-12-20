@@ -1,7 +1,5 @@
 import { createInstrumentsApi, type Instrument, type SearchResult } from "./instrumentsApi";
 
-jest.mock("expo-device", () => ({ modelName: "iPhone 15" }));
-
 function jsonResponse(status: number, body?: unknown): Response {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as Response;
 }
@@ -23,7 +21,7 @@ beforeEach(() => {
   global.fetch = fetchMock;
 });
 
-const api = createInstrumentsApi({ apiUrl: "https://money.test", platform: "native", getAccessToken: async () => "tok" });
+const api = createInstrumentsApi({ apiUrl: "https://money.test", getAccessToken: async () => "tok" });
 
 describe("search", () => {
   it("sends a GET with the query and the bearer token and returns the results", async () => {
@@ -35,8 +33,8 @@ describe("search", () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("https://money.test/api/instruments/search?q=acme");
     expect(init.method).toBe("GET");
-    expect(init.headers.Authorization).toBe("Bearer tok");
-    expect(init.headers["X-Client"]).toBe("native");
+    expect(init.headers).toEqual({ Authorization: "Bearer tok" });
+    expect(init.credentials).toBeUndefined();
   });
 
   it("encodes the query", async () => {
@@ -96,23 +94,9 @@ describe("errors", () => {
   });
 
   it("returns unauthorized without a token and sends no request", async () => {
-    const noToken = createInstrumentsApi({ apiUrl: "https://money.test", platform: "native", getAccessToken: async () => null });
+    const noToken = createInstrumentsApi({ apiUrl: "https://money.test", getAccessToken: async () => null });
 
     expect(await noToken.search("acme")).toEqual({ ok: false, error: "unauthorized" });
     expect(fetchMock).not.toHaveBeenCalled();
-  });
-});
-
-describe("web client", () => {
-  it("sends X-Requested-With and includes credentials", async () => {
-    const web = createInstrumentsApi({ apiUrl: "https://money.test", platform: "web", getAccessToken: async () => "tok" });
-    fetchMock.mockResolvedValue(jsonResponse(200, { results: [] }));
-
-    await web.search("acme");
-
-    const [, init] = fetchMock.mock.calls[0];
-    expect(init.headers["X-Requested-With"]).toBe("money-tracker");
-    expect(init.headers["X-Client"]).toBeUndefined();
-    expect(init.credentials).toBe("include");
   });
 });

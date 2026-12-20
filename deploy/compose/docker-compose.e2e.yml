@@ -1,13 +1,20 @@
 # The e2e stack: the dev stack in its own Compose project, so it has its own database
-# and the suites never delete dev data. Host ports are the dev ports plus 10000, so both
+# and the suites never delete dev data. Host ports are in the 28000 range, so both
 # stacks can run at the same time. Use "make e2e-stack-up" and "make e2e-stack-down".
 name: money-tracker-e2e
 
 services:
-  api:
+  auth:
     environment:
+      AUTH_ISSUER: http://localhost:28089
       # The e2e suites log in with TOTP.
       DISABLE_TOTP: "false"
+    ports: !override
+      - "28089:8080"
+
+  api:
+    environment:
+      AUTH_ISSUER: http://localhost:28089
       # Fixed prices (100, FX rate 1.25), so the e2e stack makes no Yahoo calls.
       PRICES_FAKE: "1"
       PRICES_INTERVAL: "2s"
@@ -29,5 +36,6 @@ services:
     environment:
       POWERSYNC_URL: http://localhost:28081
       POWERSYNC_WS_URL: ws://localhost:28081
+      AUTH_ISSUER: http://localhost:28089
     ports: !override
       - "28088:8080"

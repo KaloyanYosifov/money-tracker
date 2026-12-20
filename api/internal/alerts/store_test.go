@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -15,12 +16,14 @@ import (
 type sent struct{ topic, title, body string }
 
 type fakeSender struct {
-	mu   sync.Mutex
-	sent []sent
-	fail error
+	mu    sync.Mutex
+	sent  []sent
+	fail  error
+	delay time.Duration
 }
 
 func (f *fakeSender) Send(_ context.Context, topic, title, body string) error {
+	time.Sleep(f.delay)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.fail != nil {
@@ -161,6 +164,28 @@ func TestCheckInstrument(t *testing.T) {
 		check(t, sender, inst)
 		if sender.count() != 2 {
 			t.Fatalf("sends = %d after the breach came back, want 2", sender.count())
+		}
+	})
+
+	t.Run("two checks at the same time alert once", func(t *testing.T) {
+		user := newUser(t, pool, &topic)
+		inst := addInstrument(t, pool, "ZZTW")
+		addBuy(t, pool, user, inst)
+		addStopLoss(t, pool, user)
+		setClose(t, pool, inst, today, "80")
+
+		sender := &fakeSender{delay: 200 * time.Millisecond}
+		var wg sync.WaitGroup
+		for range 2 {
+			wg.Go(func() {
+				if err := CheckInstrument(ctx, pool, sender, inst, today); err != nil {
+					t.Errorf("CheckInstrument: %v", err)
+				}
+			})
+		}
+		wg.Wait()
+		if sender.count() != 1 {
+			t.Fatalf("sends = %d, want 1", sender.count())
 		}
 	})
 

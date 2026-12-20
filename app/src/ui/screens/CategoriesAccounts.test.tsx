@@ -391,6 +391,16 @@ describe("AccountsScreen", () => {
     expect(onOpen).toHaveBeenCalledWith("wallet");
   });
 
+  it("shows the balance of each account up to today", async () => {
+    await render(<AccountsScreen platform="ios" onOpen={jest.fn()} onNew={jest.fn()} onTransfer={jest.fn()} />);
+
+    expect(screen.getByText("-€14.99")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Bank" }).props.accessibilityValue).toEqual({
+      text: "balance minus 14 euro 99",
+    });
+    expect(screen.getAllByText("€0.00")).toHaveLength(2);
+  });
+
   it("reorders accounts with a long-press and a drag", async () => {
     await render(<AccountsScreen platform="ios" onOpen={jest.fn()} onNew={jest.fn()} onTransfer={jest.fn()} />);
 

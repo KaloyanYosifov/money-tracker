@@ -1,50 +1,18 @@
 import { test as base, expect, type Browser, type BrowserContext, type Page, type Route } from "@playwright/test";
 
 import { query } from "../support/db.ts";
-import { waitForStack, WEB_URL } from "../support/stack.ts";
+import { AUTH_URL, waitForStack, WEB_URL } from "../support/stack.ts";
 import { resetProxies } from "../support/toxiproxy.ts";
-import { codeAt, msLeftInStep } from "../support/totp.ts";
-import { createUser, type CreateUserOptions, type TestUser } from "../support/users.ts";
+import { createUser, fillAuthLogin, type CreateUserOptions, type TestUser } from "../support/users.ts";
 
 export { expect };
+export { lastUsedStep, markStepUsed, nextCode } from "../support/totp.ts";
 
-const STEP_MS = 30_000;
-const MIN_LEFT_MS = 5_000;
 const UPLOAD_URL = `${WEB_URL}/api/sync/upload`;
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-// The API accepts each TOTP step only once per user. This map keeps the last
-// step that the suite used for each secret.
-const lastStep = new Map<string, number>();
-
-export function markStepUsed(secret: string, at = Date.now()): void {
-  lastStep.set(secret, Math.max(lastStep.get(secret) ?? -1, Math.floor(at / STEP_MS)));
-}
-
-/** The last TOTP step of the secret that the API already saw, or -1. */
-export function lastUsedStep(secret: string): number {
-  return lastStep.get(secret) ?? -1;
-}
-
-/** A TOTP code of a step that the API did not see yet, with at least minLeftMs (default 5 seconds) left. */
-export async function nextCode(secret: string, minLeftMs = MIN_LEFT_MS): Promise<string> {
-  for (;;) {
-    const now = Date.now();
-    const step = Math.floor(now / STEP_MS);
-    if (step > (lastStep.get(secret) ?? -1) && msLeftInStep(now) >= minLeftMs) {
-      lastStep.set(secret, step);
-      return codeAt(secret, now);
-    }
-    await sleep(msLeftInStep(now) + 50);
-  }
-}
-
-/** createUser, and the TOTP step that it used is marked as used. */
+/** createUser. It marks the TOTP steps that it used, so nextCode gives a later one. */
 export async function newUser(options: CreateUserOptions = {}): Promise<TestUser> {
-  const user = await createUser(options);
-  markStepUsed(user.totpSecret);
-  return user;
+  return createUser(options);
 }
 
 let ipCounter = 0;
@@ -59,8 +27,8 @@ function currentWorker(): number {
 }
 
 /**
- * Sends a different X-Real-IP for each browser context to the API. The login
- * rate limit is per IP, and all browsers of the suite share one real IP.
+ * Sends a different X-Real-IP for each browser context to the API and to the form posts of the
+ * auth service. The login rate limit is per IP, and all browsers of the suite share one real IP.
  * The second byte is the worker, so parallel workers never share an IP.
  */
 async function useOwnClientIp(context: BrowserContext): Promise<string> {
@@ -68,8 +36,15 @@ async function useOwnClientIp(context: BrowserContext): Promise<string> {
   const worker = currentWorker() % 50;
   const ip = `10.${200 + worker}.${Math.floor(ipCounter / 250) % 250}.${(ipCounter % 250) + 1}`;
   await context.route(
-    (url) => url.href.startsWith(`${WEB_URL}/api/`),
-    (route) => route.fallback({ headers: { ...route.request().headers(), "x-real-ip": ip } }),
+    (url) => url.href.startsWith(`${WEB_URL}/api/`) || url.href.startsWith(`${AUTH_URL}/`),
+    (route) => {
+      const request = route.request();
+      // Only the form posts of the auth pages. A header on a cross-origin fetch could need CORS.
+      if (request.url().startsWith(`${AUTH_URL}/`) && !(request.isNavigationRequest() && request.method() === "POST")) {
+        return route.fallback();
+      }
+      return route.fallback({ headers: { ...request.headers(), "x-real-ip": ip } });
+    },
   );
   return ip;
 }
@@ -121,22 +96,24 @@ export async function expectSignedIn(page: Page): Promise<void> {
   await expect(page.getByRole("tab", { name: "Spending" }).filter({ visible: true })).toBeVisible({ timeout: 30_000 });
 }
 
-/** Logs in through the UI and returns the access token from the TOTP response. */
-export async function logIn(page: Page, user: TestUser): Promise<string> {
-  await page.goto("/login");
-  await page.getByLabel("Email", { exact: true }).fill(user.email);
-  await page.getByLabel("Password", { exact: true }).fill(user.password);
+/** Presses "Log in" on the app login page and returns the popup with the login page of the auth service. */
+export async function openAuthPage(page: Page): Promise<Page> {
+  const popup = page.waitForEvent("popup");
   await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("heading", { name: "Two-factor code" })).toBeVisible();
+  return popup;
+}
 
-  const code = await nextCode(user.totpSecret);
-  const response = page.waitForResponse((res) => res.url().endsWith("/api/auth/login/totp"));
-  await page.getByLabel("6-digit code").fill(code);
-  const res = await response;
-  expect(res.status()).toBe(200);
+/** Logs in through the app and the auth page, but does not wait for the app. */
+export async function logInThroughAuthPage(page: Page, user: TestUser): Promise<void> {
+  await page.goto("/login");
+  const authPage = await openAuthPage(page);
+  await fillAuthLogin(authPage, user);
+}
+
+/** Logs in through the app and the auth page and waits for the app. */
+export async function logIn(page: Page, user: TestUser): Promise<void> {
+  await logInThroughAuthPage(page, user);
   await expectSignedIn(page);
-  const body = (await res.json()) as { access_token: string };
-  return body.access_token;
 }
 
 /** The sync state in the sidebar, for example "Offline · 3 pending". */

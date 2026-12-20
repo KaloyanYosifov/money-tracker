@@ -1,5 +1,6 @@
 import { SCHEMA_VERSION } from "../../app/src/generated/schema.ts";
 import { WEB_URL } from "../support/stack.ts";
+import { tokenFor } from "../support/users.ts";
 import {
   addTransaction,
   expect,
@@ -25,7 +26,7 @@ test("user B never sees the rows of user A and cannot change them", async ({ bro
   const rowA = await waitForServerTransaction(userA.userId, "Secret of A");
 
   const b = await newAppContext(browser);
-  const tokenB = await logIn(b.page, userB);
+  await logIn(b.page, userB);
   await waitForSynced(b.page);
   await goToPage(b.page, "transactions");
   await expect(transactionRow(b.page, "Secret of A")).toHaveCount(0);
@@ -35,7 +36,8 @@ test("user B never sees the rows of user A and cannot change them", async ({ bro
     "Income 0 euro, expense 0 euro, balance 0 euro",
   );
 
-  // A forged upload with the record ID of A, sent with the session of B.
+  // A forged upload with the record ID of A, sent with a token of B.
+  const tokenB = await tokenFor(userB);
   const res = await b.page.request.post(`${WEB_URL}/api/sync/upload`, {
     headers: { Authorization: `Bearer ${tokenB}` },
     data: {

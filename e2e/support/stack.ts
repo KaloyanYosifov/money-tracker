@@ -12,6 +12,8 @@ export const API_URL = process.env.E2E_API_URL ?? "http://localhost:28080";
 export const POWERSYNC_URL = process.env.E2E_POWERSYNC_URL ?? "http://localhost:28081";
 /** The web app (nginx), which also proxies /api. */
 export const WEB_URL = process.env.E2E_WEB_URL ?? "http://localhost:28088";
+/** The auth service, the OIDC issuer of the e2e stack. */
+export const AUTH_URL = process.env.E2E_AUTH_URL ?? "http://localhost:28089";
 
 /** Runs `docker compose <args>` for the e2e stack and returns stdout. */
 export function compose(args: string[], input?: string): string {
@@ -30,13 +32,12 @@ export interface PsqlOptions {
   readOnly?: boolean;
 }
 
-/** Runs SQL with psql in the postgres container and returns the rows (tab-separated, no header). */
-export function psql(sql: string, options: PsqlOptions = {}): string[][] {
+function runPsql(user: string, database: string, sql: string, options: PsqlOptions): string[][] {
   const args = ["exec", "-T"];
   if (options.readOnly) {
     args.push("-e", "PGOPTIONS=-c default_transaction_read_only=on");
   }
-  args.push("postgres", "psql", "-U", "money", "-d", "money", "-X", "-q", "-A", "-t", "-F", "\t", "-v", "ON_ERROR_STOP=1");
+  args.push("postgres", "psql", "-U", user, "-d", database, "-X", "-q", "-A", "-t", "-F", "\t", "-v", "ON_ERROR_STOP=1");
   for (const [name, value] of Object.entries(options.vars ?? {})) {
     args.push("-v", `${name}=${value}`);
   }
@@ -46,6 +47,16 @@ export function psql(sql: string, options: PsqlOptions = {}): string[][] {
     .split("\n")
     .filter((line) => line !== "")
     .map((line) => line.split("\t"));
+}
+
+/** Runs SQL with psql on the money database and returns the rows (tab-separated, no header). */
+export function psql(sql: string, options: PsqlOptions = {}): string[][] {
+  return runPsql("money", "money", sql, options);
+}
+
+/** Runs SQL with psql on the auth database of the auth service and returns the rows. */
+export function authPsql(sql: string, options: PsqlOptions = {}): string[][] {
+  return runPsql("auth", "auth", sql, options);
 }
 
 async function isUp(url: string): Promise<boolean> {
@@ -58,7 +69,7 @@ async function isUp(url: string): Promise<boolean> {
 }
 
 /**
- * Waits until PostgreSQL, the API, PowerSync and the web app answer.
+ * Waits until PostgreSQL, the auth service, the API, PowerSync and the web app answer.
  * Throws when the stack is not healthy before the timeout.
  */
 export async function waitForStack(timeoutMs = 60_000): Promise<void> {
@@ -70,6 +81,7 @@ export async function waitForStack(timeoutMs = 60_000): Promise<void> {
         return false;
       }
     },
+    auth: () => isUp(`${AUTH_URL}/healthz`),
     api: () => isUp(`${API_URL}/healthz`),
     powersync: () => isUp(`${POWERSYNC_URL}/probes/liveness`),
     web: () => isUp(WEB_URL),

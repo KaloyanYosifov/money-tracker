@@ -7,6 +7,7 @@ IOS_TABLET_SIMULATOR ?= iPad (A16)
 # The URLs for ios-device. The defaults are the production URLs from app/eas.json.
 IOS_API_URL ?= https://money.kyosifov.com
 IOS_POWERSYNC_URL ?= https://money-sync.kyosifov.com
+IOS_AUTH_ISSUER ?= https://auth.kyosifov.com
 
 .PHONY: setup generate check-generated test-api test-app test stack-up stack-up-no-otp stack-down invite import ios-device e2e-stack-up e2e-stack-down e2e-web e2e-ios e2e-cross
 
@@ -35,6 +36,7 @@ $(DEV_ENV):
 stack-up: $(DEV_ENV)
 	docker compose -f $(COMPOSE_FILE) up -d --build --wait
 
+# auth.env passes DISABLE_TOTP to the auth service.
 stack-up-no-otp: $(DEV_ENV)
 	DISABLE_TOTP=true docker compose -f $(COMPOSE_FILE) up -d --build --wait
 	./scripts/seed-dev-user.sh
@@ -43,7 +45,8 @@ stack-down: $(DEV_ENV)
 	docker compose -f $(COMPOSE_FILE) down -v
 
 invite:
-	@./scripts/invite-user.sh
+	@test -n "$(EMAIL)" || { echo "Usage: make invite EMAIL=<email>" >&2; exit 1; }
+	docker compose -f $(COMPOSE_FILE) exec -T auth /auth-server admin invite --email "$(EMAIL)"
 
 # BACKUP is optional. Without it, the script asks for the path.
 import:
@@ -51,7 +54,7 @@ import:
 
 # IOS_DEVICE is optional. Without it, Expo asks which device to use.
 ios-device:
-	cd app && EXPO_PUBLIC_API_URL="$(IOS_API_URL)" EXPO_PUBLIC_POWERSYNC_URL="$(IOS_POWERSYNC_URL)" \
+	cd app && EXPO_PUBLIC_API_URL="$(IOS_API_URL)" EXPO_PUBLIC_POWERSYNC_URL="$(IOS_POWERSYNC_URL)" EXPO_PUBLIC_AUTH_ISSUER="$(IOS_AUTH_ISSUER)" \
 		npx expo run:ios --configuration Release --device $(if $(IOS_DEVICE),"$(IOS_DEVICE)")
 
 # The e2e stack has its own database. The suites delete its data, never the dev data.

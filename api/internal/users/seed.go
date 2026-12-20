@@ -1,5 +1,4 @@
-// Package users seeds the default data of a new user and has the invite hooks
-// of the go-shares users and auth code.
+// Package users seeds the default data of a new user and serves /api/setup.
 package users
 
 import (

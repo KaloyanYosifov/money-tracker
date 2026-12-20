@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 
 import { query } from "../support/db.ts";
 import { runMaestroFlow } from "../support/maestro.ts";
-import { API_URL, POWERSYNC_URL, psql, resetData, waitForStack } from "../support/stack.ts";
+import { API_URL, AUTH_URL, POWERSYNC_URL, psql, resetData, waitForStack } from "../support/stack.ts";
 import { maestroLoginEnv, stepAt } from "../support/totp.ts";
 import { goOffline, goOnline, resetProxies } from "../support/toxiproxy.ts";
 import { createUser, type TestUser } from "../support/users.ts";
@@ -66,11 +66,21 @@ function boot(sim: Simulator): void {
   run("xcrun", ["simctl", "bootstatus", sim.udid, "-b"]);
 }
 
-/** Builds the Release app once and installs it on the phone simulator. */
+/**
+ * Builds the Release app once and installs it on the phone simulator. The app logs in at the auth
+ * service of the e2e stack and comes back to moneytracker://auth/callback, which its client allows.
+ * An ephemeral session shows no iOS "wants to use ... to Sign In" alert, which Maestro cannot tap.
+ */
 function buildApp(phone: Simulator): void {
   run("npx", ["expo", "run:ios", "--configuration", "Release", "--no-bundler", "--device", phone.udid], {
     cwd: APP_DIR,
-    env: { ...process.env, EXPO_PUBLIC_API_URL: API_URL, EXPO_PUBLIC_POWERSYNC_URL: POWERSYNC_URL },
+    env: {
+      ...process.env,
+      EXPO_PUBLIC_API_URL: API_URL,
+      EXPO_PUBLIC_POWERSYNC_URL: POWERSYNC_URL,
+      EXPO_PUBLIC_AUTH_ISSUER: AUTH_URL,
+      EXPO_PUBLIC_AUTH_EPHEMERAL: "1",
+    },
   });
 }
 
@@ -100,7 +110,7 @@ function maestro(sim: Simulator, flow: string, env: Record<string, string> = {})
   runMaestroFlow(sim.udid, `${FLOWS_DIR}${flow}`, env);
 }
 
-// The API accepts each TOTP step only once per user. createUser uses the
+// The auth service accepts each TOTP step only once per user. createUser uses the
 // current step, so the login uses a later one.
 const lastStep = new Map<string, number>();
 

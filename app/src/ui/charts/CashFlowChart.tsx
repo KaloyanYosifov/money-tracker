@@ -75,6 +75,17 @@ export function CashFlowChart({
 
   return (
     <View testID="cash-flow-chart" style={fill ? styles.fill : undefined}>
+      {/* The points carry the values for screen readers, so the legend is visual only. */}
+      <View style={styles.legend} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+        {([["Income", colors.income], ["Expense", colors.expense]] as const).map(([label, color]) => (
+          <View key={label} style={styles.legendItem}>
+            <View style={[styles.legendDot, { backgroundColor: color }]} />
+            <Text allowFontScaling style={[styles.axisText, { color: colors.text }]}>
+              {label}
+            </Text>
+          </View>
+        ))}
+      </View>
       <View style={[styles.plotRow, fill ? [styles.fill, { minHeight }] : { height }]}>
         {/* The y axis: the invisible widest label sets the width of the column. */}
         <View style={styles.yAxis}>
@@ -166,6 +177,22 @@ export function CashFlowChart({
 const styles = StyleSheet.create({
   fill: {
     flex: 1,
+  },
+  legend: {
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 16,
+    marginBottom: 6,
+  },
+  legendItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  legendDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
   },
   plotRow: {
     flexDirection: "row",

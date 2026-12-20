@@ -12,6 +12,7 @@ import { createConnector } from "../src/data/connector";
 import { createDatabase, type AppDatabase } from "../src/data/db";
 import {
   clearOnUserChange,
+  clearUnlessPending,
   confirmDialog,
   logout,
   resetLocalData,
@@ -19,9 +20,11 @@ import {
   type SessionActions,
 } from "../src/data/session";
 import { RecurringGenerator } from "../src/data/recurringGenerator";
+import { createSetupApi } from "../src/data/setup";
 import { UndoProvider } from "../src/data/UndoProvider";
 import { AppLock, useAppLockCovered } from "../src/security/AppLock";
 import { setUpdateRequired, useUpdateRequired } from "../src/sync/updateRequired";
+import { AuthButton, AuthScreen } from "../src/ui/auth/AuthUI";
 import { ReauthLogin } from "../src/ui/auth/LoginForms";
 import type { UserSettings } from "../src/generated/schema";
 import { Banner } from "../src/ui/components/Banner";
@@ -40,20 +43,41 @@ export default function RootLayout() {
     DroidSansMono: require("../assets/fonts/DroidSansMono.ttf"),
   });
   const [db, setDb] = useState<AppDatabase | null>(null);
+  const [dbFailed, setDbFailed] = useState(false);
+  const [dbAttempt, setDbAttempt] = useState(0);
 
   useEffect(() => {
     let alive = true;
-    void createDatabase().then((created) => {
-      if (alive) setDb(created);
-    });
+    createDatabase().then(
+      (created) => {
+        if (alive) setDb(created);
+      },
+      (error: unknown) => {
+        console.warn("database open failed", error);
+        if (alive) setDbFailed(true);
+      },
+    );
     return () => {
       alive = false;
     };
-  }, []);
+  }, [dbAttempt]);
 
   const onUserChange = useMemo(() => (db ? clearOnUserChange(db) : undefined), [db]);
-  const onSessionRevoked = useMemo(() => (db ? () => db.disconnectAndClear() : undefined), [db]);
+  const onSessionRevoked = useMemo(() => (db ? clearUnlessPending(db) : undefined), [db]);
 
+  if (dbFailed) {
+    return (
+      <AuthScreen title="Cannot open the local data" text="Try again. If it fails again, close and open the app.">
+        <AuthButton
+          label="Try again"
+          onPress={() => {
+            setDbFailed(false);
+            setDbAttempt((n) => n + 1);
+          }}
+        />
+      </AuthScreen>
+    );
+  }
   if ((!fontsLoaded && !fontError) || !db) {
     return null;
   }
@@ -66,7 +90,7 @@ export default function RootLayout() {
 }
 
 function AuthGate({ db }: { db: AppDatabase }) {
-  const { status, getAccessToken, refreshAccessToken, signOut } = useAuth();
+  const { status, userId, getAccessToken, refreshAccessToken, signOut } = useAuth();
   const [reauthOpen, setReauthOpen] = useState(true);
   const [shownStatus, setShownStatus] = useState(status);
   // The modal opens each time the session ends. Closing it leaves the banner.
@@ -91,9 +115,9 @@ function AuthGate({ db }: { db: AppDatabase }) {
 
   useEffect(() => {
     if (status === "signedIn") {
-      void db.connect(connector);
+      db.connect(connector).catch((error: unknown) => console.warn("sync connect failed", error));
     } else if (status === "signedOut") {
-      void db.disconnect();
+      db.disconnect().catch((error: unknown) => console.warn("sync disconnect failed", error));
     }
   }, [db, status, connector]);
 
@@ -101,8 +125,8 @@ function AuthGate({ db }: { db: AppDatabase }) {
     () => ({
       logout: () =>
         logout({ db, signOut, confirm: confirmDialog }).catch((error: unknown) => {
-          // The local data is gone, but the session still runs, so sync downloads the data again.
-          void db.connect(connector);
+          // The session still runs, so sync starts again and downloads any data that was deleted.
+          db.connect(connector).catch((connectError: unknown) => console.warn("sync connect failed", connectError));
           throw error;
         }),
       resetLocalData: () => resetLocalData({ db, connect: () => db.connect(connector), confirm: confirmDialog }),
@@ -123,6 +147,7 @@ function AuthGate({ db }: { db: AppDatabase }) {
             <View style={styles.fill}>
               {status !== "signedOut" ? <RecurringGenerator /> : null}
               {status !== "signedOut" && Platform.OS === "web" ? <PagesBelowDeepLink /> : null}
+              <FirstRunSetup status={status} userId={userId} getAccessToken={getAccessToken} />
               <SyncBanners status={status} onLogin={() => setReauthOpen(true)}>
                 <Stack screenOptions={{ headerShown: false }}>
                   <Stack.Protected guard={status !== "signedOut"}>
@@ -139,14 +164,14 @@ function AuthGate({ db }: { db: AppDatabase }) {
                     <Stack.Screen name="plan/rule/[id]" options={{ presentation: FORM_PRESENTATION }} />
                     <Stack.Screen name="plan/check" options={{ presentation: FORM_PRESENTATION }} />
                     <Stack.Screen name="settings" options={{ presentation: PAGE_PRESENTATION }} />
-                    <Stack.Screen name="sessions" options={{ presentation: PAGE_PRESENTATION }} />
                     <Stack.Screen name="sync-problems" options={{ presentation: PAGE_PRESENTATION }} />
+                    <Stack.Screen name="setup" />
                   </Stack.Protected>
                   <Stack.Protected guard={status === "signedOut"}>
                     <Stack.Screen name="(auth)/login" />
-                    <Stack.Screen name="(auth)/login-totp" />
-                    <Stack.Screen name="(auth)/invite" />
                   </Stack.Protected>
+                  {/* The web redirect target of the auth service, in each state. */}
+                  <Stack.Screen name="auth/callback" />
                 </Stack>
               </SyncBanners>
             </View>
@@ -162,7 +187,7 @@ function AuthGate({ db }: { db: AppDatabase }) {
 }
 
 // The screens that show as a card above the pages in the browser.
-const CARD_PAGES = new Set(["/plan", "/settings", "/sessions", "/sync-problems"]);
+const CARD_PAGES = new Set(["/plan", "/settings", "/sync-problems"]);
 
 /**
  * A browser load or reload of a card page has no pages below it, so the card shows
@@ -173,13 +198,50 @@ function PagesBelowDeepLink() {
   const pathname = usePathname();
   const done = useRef(false);
   useEffect(() => {
-    if (done.current) return;
+    // After a silent login the first path is the callback, and the card page comes next.
+    if (done.current || pathname === "/auth/callback") return;
     done.current = true;
     if (CARD_PAGES.has(pathname) && !router.canGoBack()) {
       router.replace("/spending" as Href);
       router.push(pathname as Href);
     }
   }, [router, pathname]);
+  return null;
+}
+
+/**
+ * A new user has no default data. This asks the API once per user and opens the
+ * currency setup. A failed check tries again at the next signedIn change.
+ */
+function FirstRunSetup({
+  status,
+  userId,
+  getAccessToken,
+}: {
+  status: AuthStatus;
+  userId: string | null;
+  getAccessToken: () => Promise<string | null>;
+}) {
+  const router = useRouter();
+  const checked = useRef<string | null>(null);
+  const setupApi = useMemo(() => createSetupApi({ getAccessToken }), [getAccessToken]);
+  useEffect(() => {
+    // Native has no online signal here, so it tries and a failure does nothing.
+    const online = Platform.OS !== "web" || globalThis.navigator?.onLine !== false;
+    if (status !== "signedIn" || !userId || !online || checked.current === userId) return;
+    let alive = true;
+    setupApi
+      .needsSetup()
+      .then((needed) => {
+        if (!alive) return;
+        checked.current = userId;
+        if (needed) router.replace("/setup" as Href);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [status, userId, setupApi, router]);
   return null;
 }
 

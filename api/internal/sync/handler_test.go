@@ -2,8 +2,6 @@ package sync_test
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -12,12 +10,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/KaloyanYosifov/go-shares/auth"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	mtauth "github.com/KaloyanYosifov/money-tracker/api/internal/auth"
 	"github.com/KaloyanYosifov/money-tracker/api/internal/schema"
 	"github.com/KaloyanYosifov/money-tracker/api/internal/sync"
 	"github.com/KaloyanYosifov/money-tracker/api/internal/testutil"
@@ -26,22 +21,16 @@ import (
 // uploadEnv is the upload route behind RequireUser, as httpserver mounts it.
 type uploadEnv struct {
 	handler http.Handler
-	tokens  *auth.Tokens
+	iss     *testutil.Issuer
 }
 
 func newUploadEnv(t *testing.T, pool *pgxpool.Pool) *uploadEnv {
 	t.Helper()
-	_, key, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	authCfg := mtauth.Config("https://money.example.com")
-	tokens := auth.NewTokens(key, authCfg.Issuer, authCfg.Audiences)
-	h := auth.NewHandlers(auth.Deps{Pool: pool, Tokens: tokens, Config: authCfg})
+	iss := testutil.NewIssuer(t)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	return &uploadEnv{
-		handler: h.RequireUser(sync.NewUploadHandler(pool, logger)),
-		tokens:  tokens,
+		handler: iss.Verifier.RequireUser(sync.NewUploadHandler(pool, logger)),
+		iss:     iss,
 	}
 }
 
@@ -50,10 +39,7 @@ func (e *uploadEnv) post(t *testing.T, userID, body string) *httptest.ResponseRe
 	req := httptest.NewRequest(http.MethodPost, "/api/sync/upload", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	if userID != "" {
-		tok, err := e.tokens.IssueAccessToken(userID, time.Now())
-		if err != nil {
-			t.Fatal(err)
-		}
+		tok := e.iss.Token(userID, "user@example.test", "mt-api")
 		req.Header.Set("Authorization", "Bearer "+tok)
 	}
 	rec := httptest.NewRecorder()

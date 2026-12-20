@@ -17,7 +17,8 @@
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_API_URL": "https://money.kyosifov.com",
-        "EXPO_PUBLIC_POWERSYNC_URL": "https://money-sync.kyosifov.com"
+        "EXPO_PUBLIC_POWERSYNC_URL": "https://money-sync.kyosifov.com",
+        "EXPO_PUBLIC_AUTH_ISSUER": "https://auth.kyosifov.com"
       }
     }
   }

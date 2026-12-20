@@ -11,7 +11,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/KaloyanYosifov/go-shares/auth"
+	"github.com/KaloyanYosifov/auth/authverify"
+	"github.com/KaloyanYosifov/auth/ratelimit"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -35,10 +36,10 @@ type instrumentJSON struct {
 }
 
 // NewSearchHandler serves GET /api/instruments/search?q=. Wrap it in
-// auth.Handlers.RequireUser.
-func NewSearchHandler(src PriceSource, limiter *auth.IPLimiter, logger *slog.Logger) http.Handler {
+// authverify.Verifier.RequireUser.
+func NewSearchHandler(src PriceSource, limiter *ratelimit.IPLimiter, logger *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		userID := auth.UserID(r.Context())
+		userID := authverify.UserID(r.Context())
 		if userID == "" {
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
@@ -69,10 +70,10 @@ func NewSearchHandler(src PriceSource, limiter *auth.IPLimiter, logger *slog.Log
 // NewAddHandler serves POST /api/instruments with the body {"symbol": "..."}.
 // It links the instrument to the user, and creates it from a chart call if
 // it does not exist. The worker fetches the prices later. Wrap it in
-// auth.Handlers.RequireUser.
-func NewAddHandler(pool *pgxpool.Pool, src PriceSource, limiter *auth.IPLimiter, logger *slog.Logger) http.Handler {
+// authverify.Verifier.RequireUser.
+func NewAddHandler(pool *pgxpool.Pool, src PriceSource, limiter *ratelimit.IPLimiter, logger *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		userID := auth.UserID(r.Context())
+		userID := authverify.UserID(r.Context())
 		if userID == "" {
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return

@@ -1,6 +1,3 @@
-import * as Device from "expo-device";
-import { Platform } from "react-native";
-
 import { API_URL } from "../config";
 
 export type InstrumentKind = "stock" | "etf" | "crypto" | "fx";
@@ -36,22 +33,14 @@ const STATUS_ERRORS: Record<number, InstrumentsError> = {
 
 export function createInstrumentsApi(options: {
   apiUrl?: string;
-  platform?: "native" | "web";
   getAccessToken: () => Promise<string | null>;
 }): InstrumentsApi {
   const apiUrl = options.apiUrl ?? API_URL;
-  const native = (options.platform ?? (Platform.OS === "web" ? "web" : "native")) === "native";
 
   async function call(method: "GET" | "POST", path: string, body?: unknown): Promise<InstrumentsResult<unknown>> {
     const token = await options.getAccessToken();
     if (!token) return { ok: false, error: "unauthorized" };
     const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
-    if (native) {
-      headers["X-Client"] = "native";
-      headers["X-Device-Name"] = Device.modelName ?? "iOS device";
-    } else {
-      headers["X-Requested-With"] = "money-tracker";
-    }
     if (body !== undefined) headers["Content-Type"] = "application/json";
     let res: Response;
     try {
@@ -59,7 +48,6 @@ export function createInstrumentsApi(options: {
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
-        credentials: native ? undefined : "include",
       });
     } catch {
       return { ok: false, error: "network" };

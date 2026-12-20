@@ -1,9 +1,7 @@
-import * as Device from "expo-device";
 import { createContext, useContext } from "react";
 import { Alert, Platform } from "react-native";
 
 import type { UserChangeHandler } from "../auth/AuthProvider";
-import { API_URL } from "../config";
 
 /** The part of the PowerSync database that the session actions use. */
 export interface SessionDb {
@@ -32,8 +30,8 @@ async function confirmLoss(db: SessionDb, confirm: Confirm, actionLabel: string)
 }
 
 /**
- * Ends the session on the server, forgets the tokens and deletes the local
- * database. Returns false when the user cancels.
+ * Deletes the local database, then forgets the tokens and ends the session on the
+ * server. Returns false when the user cancels.
  */
 export async function logout(deps: { db: SessionDb; signOut: () => Promise<void>; confirm: Confirm }): Promise<boolean> {
   if (!(await confirmLoss(deps.db, deps.confirm, "Log out"))) return false;
@@ -55,6 +53,18 @@ export async function resetLocalData(deps: {
   return true;
 }
 
+/**
+ * The AuthProvider onSessionRevoked handler. It keeps the local data while changes wait for upload,
+ * because an expired refresh token gives the same error as a revoked session.
+ */
+export function clearUnlessPending(db: SessionDb): () => Promise<boolean> {
+  return async () => {
+    if ((await pendingChanges(db)) > 0) return false;
+    await db.disconnectAndClear();
+    return true;
+  };
+}
+
 /** The AuthProvider onUserChange handler: the data of the previous user never shows for the next one. */
 export function clearOnUserChange(db: SessionDb): UserChangeHandler {
   return async () => {
@@ -74,6 +84,13 @@ export const confirmDialog: Confirm = (message, actionLabel) => {
   });
 };
 
+/** logout rejects when the local data or the stored tokens cannot be deleted. It does not wait for the server. */
+export function showLogoutError(): void {
+  const message = "The log out did not finish on this device. Try again.";
+  if (Platform.OS === "web") window.alert(message);
+  else Alert.alert("Log out failed", message);
+}
+
 export interface SessionActions {
   logout(): Promise<boolean>;
   resetLocalData(): Promise<boolean>;
@@ -86,66 +103,4 @@ export function useSessionActions(): SessionActions {
   const value = useContext(SessionActionsContext);
   if (!value) throw new Error("useSessionActions needs a SessionActionsContext");
   return value;
-}
-
-export interface DeviceSession {
-  id: string;
-  device_name: string;
-  created_at: string;
-  last_used_at: string;
-  /** The API knows the current session only on the web, from the cookie. */
-  current: boolean;
-}
-
-export type SessionsResult<T> = { ok: true; value: T } | { ok: false; error: "unauthorized" | "network" | "server" };
-
-export interface SessionsApi {
-  list(): Promise<SessionsResult<DeviceSession[]>>;
-  revoke(sessionId: string): Promise<SessionsResult<void>>;
-}
-
-export function createSessionsApi(options: {
-  apiUrl?: string;
-  platform?: "native" | "web";
-  getAccessToken: () => Promise<string | null>;
-}): SessionsApi {
-  const apiUrl = options.apiUrl ?? API_URL;
-  const isNative = (options.platform ?? (Platform.OS === "web" ? "web" : "native")) === "native";
-
-  async function call(method: "GET" | "DELETE", path: string): Promise<SessionsResult<unknown>> {
-    const token = await options.getAccessToken();
-    if (!token) return { ok: false, error: "unauthorized" };
-    const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
-    if (isNative) {
-      headers["X-Client"] = "native";
-      headers["X-Device-Name"] = Device.modelName ?? "iOS device";
-    } else {
-      headers["X-Requested-With"] = "money-tracker";
-    }
-    let res: Response;
-    try {
-      res = await fetch(apiUrl + path, { method, headers, credentials: isNative ? undefined : "include" });
-    } catch {
-      return { ok: false, error: "network" };
-    }
-    if (res.status === 401) return { ok: false, error: "unauthorized" };
-    if (!res.ok) return { ok: false, error: "server" };
-    try {
-      return { ok: true, value: res.status === 204 ? undefined : await res.json() };
-    } catch {
-      return { ok: false, error: "server" };
-    }
-  }
-
-  return {
-    async list() {
-      const result = await call("GET", "/api/auth/sessions");
-      if (!result.ok) return result;
-      return { ok: true, value: (result.value as { sessions: DeviceSession[] }).sessions };
-    },
-    async revoke(sessionId) {
-      const result = await call("DELETE", `/api/auth/sessions/${encodeURIComponent(sessionId)}`);
-      return result.ok ? { ok: true, value: undefined } : result;
-    },
-  };
 }

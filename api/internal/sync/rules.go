@@ -7,13 +7,13 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/KaloyanYosifov/go-shares/syncupload"
+	"github.com/KaloyanYosifov/auth/syncupload"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // moneyRules are the money-tracker rules of the upload. They run after the
-// validation and before the write of go-shares syncupload.
+// validation and before the write of auth syncupload.
 type moneyRules struct{}
 
 func reject(code, msg string) *Result {

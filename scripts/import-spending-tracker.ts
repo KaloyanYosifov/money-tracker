@@ -1,15 +1,16 @@
 // Imports a Spending Tracker backup (its SQLite file) through the upload API.
 //
-//   node scripts/import-spending-tracker.ts <backup-file> [--api <url>] [--mapping <path>]
+//   node scripts/import-spending-tracker.ts <backup-file> [--api <url>] [--auth <url>] [--mapping <path>]
 //
-// The script shows the mapping and the summary, then asks to import. To change the
+// The script opens the browser for the login on the auth service (--auth). It shows the mapping and the summary, then asks to import. To change the
 // mapping, choose edit: the script writes mapping.json, opens it in $EDITOR and shows
 // the new summary. A later run uses the saved mapping.json. The IDs come from the backup
 // and the user, so a second import updates the same rows and creates no duplicates.
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { createInterface } from "node:readline/promises";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { isatty } from "node:tty";
 
@@ -27,6 +28,15 @@ import {
   type SourceData,
   type UploadOp,
 } from "../app/src/import/spendingTracker/index.ts";
+import {
+  accessTokenSubject,
+  authorizeUrl,
+  LOOPBACK_CLIENT_ID,
+  LOOPBACK_PORT,
+  LOOPBACK_REDIRECT_URI,
+  pkceChallenge,
+  readCallback,
+} from "../app/src/import/loopbackLogin.ts";
 
 const BATCH_SIZE = 200;
 
@@ -44,19 +54,24 @@ function isYes(answer: string): boolean {
 }
 
 async function parseArgs(argv: string[]) {
-  const args = { backup: "", api: "http://localhost:18080", mapping: "mapping.json" };
+  const args = { backup: "", api: "http://localhost:18082", auth: "http://localhost:8089", mapping: "mapping.json" };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--api") args.api = argv[++i] ?? fail("--api needs a URL");
+    else if (arg === "--auth") args.auth = argv[++i] ?? fail("--auth needs a URL");
     else if (arg === "--mapping") args.mapping = argv[++i] ?? fail("--mapping needs a path");
     else if (!args.backup) args.backup = arg;
     else fail(`Unknown argument: ${arg}`);
   }
   // A file dropped into the terminal comes with quotes or with "\ " for each space.
   args.backup ||= (await ask("Path of the Spending Tracker backup: ")).replace(/^(['"])(.*)\1$/, "$2").replace(/\\ /g, " ");
-  if (!args.backup) fail("Usage: node scripts/import-spending-tracker.ts <backup-file> [--api <url>] [--mapping <path>]");
+  if (!args.backup) {
+    fail("Usage: node scripts/import-spending-tracker.ts <backup-file> [--api <url>] [--auth <url>] [--mapping <path>]");
+  }
   args.api = args.api.replace(/\/+$/, "");
   if (!URL.canParse(args.api)) fail(`--api is not a URL: ${args.api}`);
+  args.auth = args.auth.replace(/\/+$/, "");
+  if (!URL.canParse(args.auth)) fail(`--auth is not a URL: ${args.auth}`);
   return args;
 }
 
@@ -115,34 +130,6 @@ async function ask(question: string): Promise<string> {
   }
 }
 
-// Reads a line with no echo. Without a terminal (piped input) it reads the next piped line.
-function askSecret(question: string): Promise<string> {
-  if (!interactive) return ask(question);
-  process.stdout.write(question);
-  return new Promise((resolve) => {
-    let value = "";
-    process.stdin.setRawMode(true);
-    process.stdin.resume();
-    process.stdin.setEncoding("utf8");
-    const onData = (chunk: string) => {
-      for (const char of chunk) {
-        if (char === "\r" || char === "\n") {
-          process.stdin.setRawMode(false);
-          process.stdin.pause();
-          process.stdin.off("data", onData);
-          process.stdout.write("\n");
-          resolve(value);
-          return;
-        }
-        if (char === "\u0003") process.exit(130);
-        if (char === "\u007f") value = value.slice(0, -1);
-        else value += char;
-      }
-    };
-    process.stdin.on("data", onData);
-  });
-}
-
 async function postJson(url: string, body: unknown, token?: string): Promise<Response> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -158,21 +145,97 @@ async function errorCode(res: Response): Promise<string> {
   }
 }
 
-async function login(api: string): Promise<{ token: string; userId: string }> {
-  const email = process.env.MT_EMAIL || (await ask("Email: "));
-  const password = process.env.MT_PASSWORD || (await askSecret("Password: "));
-  const device_name = "import-spending-tracker";
-  let res = await postJson(`${api}/api/auth/login`, { email, password, device_name });
-  if (!res.ok) fail(`Login failed: ${await errorCode(res)}`);
-  let body = (await res.json()) as { mfa_token?: string; access_token?: string; user_id?: string };
-  if (body.mfa_token) {
-    const code = await ask("TOTP code: ");
-    res = await postJson(`${api}/api/auth/login/totp`, { mfa_token: body.mfa_token, code, device_name });
-    if (!res.ok) fail(`Login failed: ${await errorCode(res)}`);
-    body = (await res.json()) as typeof body;
+interface Discovery {
+  authorization_endpoint: string;
+  token_endpoint: string;
+}
+
+async function discover(issuer: string): Promise<Discovery> {
+  const res = await fetch(`${issuer}/.well-known/openid-configuration`);
+  if (!res.ok) fail(`Cannot read the discovery document of ${issuer}: status ${res.status}`);
+  const body = (await res.json()) as Partial<Discovery>;
+  if (!body.authorization_endpoint || !body.token_endpoint) {
+    fail(`The discovery document of ${issuer} has no authorization or token endpoint`);
   }
-  if (!body.access_token || !body.user_id) fail("Login failed: the response has no access token");
-  return { token: body.access_token, userId: body.user_id };
+  return { authorization_endpoint: body.authorization_endpoint, token_endpoint: body.token_endpoint };
+}
+
+// Tries to open the URL in the browser. The printed URL is enough if this fails.
+function openBrowser(url: string) {
+  try {
+    const child = spawn(process.platform === "darwin" ? "open" : "xdg-open", [url], { stdio: "ignore", detached: true });
+    child.on("error", () => {});
+    child.unref();
+  } catch {
+    // The user opens the printed URL.
+  }
+}
+
+const LOGIN_TIMEOUT_MS = 5 * 60_000;
+
+// Waits for the redirect of the auth service on the loopback address (RFC 8252) and returns the code.
+function waitForCode(url: string, state: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const finish = (settle: () => void) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      server.close();
+      server.closeIdleConnections();
+      settle();
+    };
+    const server = createServer((req, res) => {
+      const callback = new URL(req.url ?? "/", LOOPBACK_REDIRECT_URI);
+      if (callback.pathname !== "/callback") {
+        res.writeHead(404, { Connection: "close" }).end();
+        return;
+      }
+      const result = readCallback(callback, state);
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", Connection: "close" });
+      res.end(
+        `<!doctype html><meta charset="utf-8"><title>money-tracker import</title>` +
+          `<p>${result.ok ? "You are logged in." : "The login failed."} You can close this tab.</p>`,
+      );
+      finish(() => (result.ok ? resolve(result.code) : reject(new Error(result.error))));
+    });
+    const timer = setTimeout(() => finish(() => reject(new Error("no login within 5 minutes"))), LOGIN_TIMEOUT_MS);
+    server.on("error", (err) => finish(() => reject(err)));
+    server.listen(LOOPBACK_PORT, "127.0.0.1", () => {
+      console.log(`Log in in the browser. If it does not open, open this URL:\n\n  ${url}\n`);
+      openBrowser(url);
+    });
+  });
+}
+
+// Logs in on the auth service with the authorization code flow, PKCE and a loopback redirect.
+async function login(issuer: string): Promise<{ token: string; userId: string }> {
+  const { authorization_endpoint, token_endpoint } = await discover(issuer);
+  const verifier = randomBytes(32).toString("base64url");
+  const state = randomBytes(16).toString("base64url");
+  let code: string;
+  try {
+    code = await waitForCode(authorizeUrl(authorization_endpoint, { codeChallenge: pkceChallenge(verifier), state }), state);
+  } catch (err) {
+    fail(`Login failed: ${errorText(err)}`);
+  }
+  const res = await fetch(token_endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      code,
+      code_verifier: verifier,
+      client_id: LOOPBACK_CLIENT_ID,
+      redirect_uri: LOOPBACK_REDIRECT_URI,
+    }),
+  });
+  if (!res.ok) fail(`Login failed: the token endpoint answered ${await errorCode(res)}`);
+  const body = (await res.json()) as { access_token?: unknown };
+  const token = typeof body.access_token === "string" ? body.access_token : "";
+  const userId = accessTokenSubject(token);
+  if (!userId) fail("Login failed: the token response has no access token with a sub claim");
+  return { token, userId };
 }
 
 async function readExisting(api: string, token: string): Promise<Existing> {
@@ -325,13 +388,17 @@ async function main() {
 
   const { protocol, hostname } = new URL(args.api);
   if (protocol === "http:" && !["localhost", "127.0.0.1", "[::1]"].includes(hostname)) {
-    console.log(`Warning: ${args.api} is not a local address, and http:// sends the password as plain text.`);
+    console.log(`Warning: ${args.api} is not a local address, and http:// sends the access token as plain text.`);
     if (!isYes(await ask("Continue? (y/N) "))) return;
   }
 
   let token: string, userId: string, existing: Existing;
   try {
-    ({ token, userId } = await login(args.api));
+    ({ token, userId } = await login(args.auth));
+  } catch (err) {
+    fail(`Cannot log in at ${args.auth}: ${errorText(err)}`);
+  }
+  try {
     existing = await readExisting(args.api, token);
   } catch (err) {
     fail(`Cannot reach ${args.api}: ${errorText(err)}`);

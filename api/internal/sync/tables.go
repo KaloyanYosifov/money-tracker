@@ -6,7 +6,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/KaloyanYosifov/go-shares/syncupload"
+	"github.com/KaloyanYosifov/auth/syncupload"
 
 	"github.com/KaloyanYosifov/money-tracker/api/internal/schema"
 )

@@ -4,40 +4,48 @@ This runbook is for the production deployment in the `money-tracker` namespace o
 
 ## Manage users
 
-The `mtapi admin` commands run in the API container. They use the `DATABASE_URL` and `PUBLIC_URL` of the pod.
-
-### Invite a user
+The central auth service at `https://auth.kyosifov.com` keeps the users, passwords, TOTP and sessions. money-tracker has no user commands. Run the user commands in the `auth` namespace, as the "Admin commands" section of the README of the auth repo (`github.com/KaloyanYosifov/auth`) tells:
 
 ```sh
-kubectl -n money-tracker exec deploy/money-tracker-api -c api -- \
-  /mtapi admin invite --email <email> --currency EUR
+kubectl -n auth exec deploy/auth-server -- /auth-server admin invite --email <email>
+kubectl -n auth exec deploy/auth-server -- /auth-server admin reset-totp --email <email>
+kubectl -n auth exec deploy/auth-server -- /auth-server admin revoke-sessions --email <email>
 ```
 
-The command prints an invite URL. Send the URL to the user. The user opens it, sets a password and TOTP, and saves the recovery codes. To make an admin user, add `--role admin`.
+After the invite, the new user opens money-tracker once and picks a currency. The API then makes the default categories and accounts of the user.
 
-### Reset TOTP
+Access tokens that the auth service issued before a revocation stay valid for up to 10 minutes.
 
-Use this when a user loses the authenticator app and the recovery codes.
+## Move to central auth (one time)
 
-```sh
-kubectl -n money-tracker exec deploy/money-tracker-api -c api -- \
-  /mtapi admin reset-totp --email <email>
-```
+1. Release the iOS build with the OIDC login through TestFlight, and install it on each device. Do not open it before step 7. Until then it cannot log in.
+2. Take a database dump with the CronJob `money-tracker-pg-dump`, and keep it. See [Backups](#backups).
 
-The command removes the TOTP secret, revokes all sessions of the user and prints a new invite URL. The revocation deletes the local data on each device of the user, as in [Revoke sessions](#revoke-sessions). Send the URL to the user. The user sets up TOTP again through it.
+   ```sh
+   kubectl -n money-tracker create job --from=cronjob/money-tracker-pg-dump money-tracker-pg-dump-cutover
+   kubectl -n money-tracker wait --for=condition=complete job/money-tracker-pg-dump-cutover --timeout=5m
+   ```
 
-### Revoke sessions
+3. Scale `money-tracker-api` to 0:
 
-Use this when a user loses a device.
+   ```sh
+   kubectl -n money-tracker scale deploy/money-tracker-api --replicas=0
+   ```
 
-```sh
-kubectl -n money-tracker exec deploy/money-tracker-api -c api -- \
-  /mtapi admin revoke-sessions --email <email>
-```
+4. In the `auth` namespace, run `/auth-server admin import-money-tracker --from-dsn <money-tracker dsn>`. The Job `k8s/auth/import-money-tracker.yaml` of home-infrastructure runs this command. It copies `users` with the same UUIDs, `totp_secret_enc` and `recovery_codes`. It does not copy refresh tokens or open invites.
+5. Move `TOTP_ENC_KEY` from the `money-tracker-api` Secret to the auth Secret with `scripts/sops-edit.sh`, before the auth service reads any imported TOTP secret. Do not make a new value. The imported TOTP secrets open only with the same key.
+6. Deploy the new api image and the new PowerSync `jwks_uri` with the home-infrastructure change.
+7. Check that `SELECT count(*) FROM users` is the same in both databases:
 
-All devices of the user must log in again. Access tokens that the API issued before the revocation stay valid for up to 10 minutes.
+   ```sh
+   kubectl -n money-tracker exec money-tracker-db-1 -c postgres -- psql -XtA -d money -c "SELECT count(*) FROM users"
+   kubectl -n auth exec auth-db-1 -- psql -XtA -d auth -c "SELECT count(*) FROM users"
+   ```
 
-When a device next connects to the API, the app deletes its local database and shows the login screen. Changes on the device that did not sync are lost. A device that stays offline keeps its data until it connects. On iOS the database is encrypted with SQLCipher. On the web it is not encrypted. If the device is not safe, also change the password of the user with `reset-totp`.
+   Log in once with TOTP on the web and once on iOS.
+8. Every device logs in again. Old builds get 401 and stay signed out.
+
+Rollback: restore the dump of step 2, and deploy the previous image tags. Changes in the auth service after the cutover are lost for money-tracker.
 
 ## Secrets
 
@@ -47,45 +55,9 @@ The secrets are in `k8s/money-tracker/secrets/money-tracker-secrets.yaml`, encry
 scripts/sops-edit.sh k8s/money-tracker/secrets/money-tracker-secrets.yaml
 ```
 
-Keep a copy of `JWT_PRIVATE_KEY_PEM`, `TOTP_ENC_KEY` and `CLAUDE_CODE_OAUTH_TOKEN` in the password manager. Update the copy each time you change a value.
+Keep a copy of `CLAUDE_CODE_OAUTH_TOKEN` in the password manager. Update the copy each time you change the value.
 
-### Rotate the JWT key
-
-1. Make a new key:
-
-   ```sh
-   openssl genpkey -algorithm ed25519
-   ```
-
-2. Open the secrets file with `scripts/sops-edit.sh`. Replace `JWT_PRIVATE_KEY_PEM` in the Secret `money-tracker-api` with the new key.
-3. Apply the secret:
-
-   ```sh
-   ./deploy.sh money-tracker upgrade
-   ```
-
-4. Restart the API, then PowerSync, so that PowerSync reads the new JWKS:
-
-   ```sh
-   kubectl -n money-tracker rollout restart deploy/money-tracker-api
-   kubectl -n money-tracker rollout status deploy/money-tracker-api
-   kubectl -n money-tracker rollout restart deploy/money-tracker-powersync
-   kubectl -n money-tracker rollout status deploy/money-tracker-powersync
-   ```
-
-5. Run `/mtapi admin revoke-sessions --email <email>` for each user. All users then log in again. Each device deletes its local data, so ask the users to let their devices sync first.
-6. Update the copy in the password manager.
-
-### TOTP_ENC_KEY
-
-Do not rotate `TOTP_ENC_KEY` without a re-encryption step. The API encrypts the TOTP secret of each user with this key. With a different key, no user can log in.
-
-There is no re-encryption command. If the key leaks, do these steps:
-
-1. Replace `TOTP_ENC_KEY` with the output of `openssl rand -base64 32`. Apply the secret and restart the API.
-2. Run `/mtapi admin reset-totp --email <email>` for each user.
-3. Send each user the new invite URL. The user sets up TOTP again.
-4. Update the copy in the password manager.
+The token signing keys and the TOTP key are secrets of the auth service. To rotate them, use the runbook of the auth service in the README of the auth repo.
 
 ### Rotate the Claude token
 
@@ -275,7 +247,7 @@ If a run fails, download the `maestro-artifacts` artifact from the run. It has t
 
 The workflow `.github/workflows/release.yml` starts when you push a tag that starts with `v`. It builds `kyosifov/money-tracker-api`, `kyosifov/money-tracker-powersync`, `kyosifov/money-tracker-web` and `kyosifov/money-tracker-ai` for `linux/amd64` and `linux/arm64`, and pushes them to Docker Hub. The image tag is the git tag. The workflow needs the repository secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`.
 
-Do the steps in this order:
+Do the steps in this order. If the release adds native packages to the app, do step 5 (the EAS build and TestFlight) first, before the server deploy in step 4.
 
 1. Tag the release and push the tag:
 
@@ -330,9 +302,9 @@ The command runs in the foreground and takes up to 5 minutes for each user. Each
 
 ## Edge proxy
 
-The API trusts `X-Real-IP` from the addresses in `TRUSTED_PROXY_CIDRS`. The web nginx sends this header to the API without a change. The login rate limit uses it to find the client.
+The API does not read `X-Real-IP`. Its rate limits use the user ID. The login rate limit is in the auth service. The auth service trusts `X-Real-IP` from the addresses in its `TRUSTED_PROXY_CIDRS`.
 
-The edge proxy in front of the web pod must set `X-Real-IP` to the real client address and remove the value that the client sent. If a client can send its own `X-Real-IP`, it can avoid the login rate limit. If the edge proxy sets the address of a proxy pod instead, all clients share one limit.
+The edge proxy in front of the auth service must set `X-Real-IP` to the real client address and remove the value that the client sent. If a client can send its own `X-Real-IP`, it can avoid the login rate limit. If the edge proxy sets the address of a proxy pod instead, all clients share one limit.
 
 Public traffic comes through the Cloudflare Tunnel (cloudflared pods) to NGINX Gateway Fabric. NGF sets `X-Real-IP` to `$remote_addr`. The `rewriteClientIP` setting in `k8s/nginx-gateway-fabric/values.yaml` of home-infrastructure makes `$remote_addr` the client address from the `X-Forwarded-For` that Cloudflare sets. It trusts the pod CIDR, so the router must not forward ports 80 and 443 to the nodes.
 

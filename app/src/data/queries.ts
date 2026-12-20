@@ -412,6 +412,12 @@ export function useCarryOver(start: string, accountIds: string[] | null) {
   return useRows<CarryOver>(carryOver(start, accountIds, localToday()));
 }
 
+/** The balance of each account up to and with today. */
+export function useAccountBalances() {
+  const today = localToday();
+  return useRows<CarryOver>(carryOver(nextDay(today), null, today));
+}
+
 export function useAccountsTotal() {
   return useFirstRow<{ total: number }>(accountsTotal(localToday()));
 }

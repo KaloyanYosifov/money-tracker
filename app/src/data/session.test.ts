@@ -1,9 +1,9 @@
 import { createElement, useEffect, type ComponentProps, type ReactNode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 
-import type { AuthApi, AuthResult, TokenResponse } from "../auth/api";
-import { AuthProvider, useAuth } from "../auth/AuthProvider";
-import { clearOnUserChange, logout, resetLocalData, unsyncedMessage, type SessionDb } from "./session";
+import { AuthProvider, useAuth, type AuthOidc } from "../auth/AuthProvider";
+import type { AuthResult, TokenResponse } from "../auth/oidc";
+import { clearOnUserChange, clearUnlessPending, logout, resetLocalData, unsyncedMessage, type SessionDb } from "./session";
 
 const mockStore: { refreshToken: string | null; lastUserId: string | null } = {
   refreshToken: null,
@@ -12,14 +12,21 @@ const mockStore: { refreshToken: string | null; lastUserId: string | null } = {
 
 jest.mock("../auth/tokenStore", () => ({
   getRefreshToken: async () => mockStore.refreshToken,
-  setRefreshToken: async (token: string | null) => {
-    mockStore.refreshToken = token;
+  setRefreshToken: async (value: string | null) => {
+    mockStore.refreshToken = value;
   },
   getLastUserId: async () => mockStore.lastUserId,
   setLastUserId: async (id: string | null) => {
     mockStore.lastUserId = id;
   },
 }));
+
+jest.mock("expo-auth-session", () => ({
+  AuthRequest: jest.fn(),
+  makeRedirectUri: ({ path }: { path: string }) => `moneytracker://${path}`,
+}));
+
+const END_SESSION_URL ="https://auth.example.com/end_session";
 
 // The wrappers pass children as the third createElement argument, so children is optional here.
 const Provider = AuthProvider as (
@@ -37,17 +44,10 @@ function fakeDb(pending: number): SessionDb & { disconnectAndClear: jest.Mock } 
   };
 }
 
-function mockApi(): jest.Mocked<AuthApi> {
+function fakeOidc(): jest.Mocked<AuthOidc> {
   return {
-    login: jest.fn(),
-    loginTotp: jest.fn(),
-    acceptInvite: jest.fn(),
-    confirmInvite: jest.fn(),
-    refresh: jest.fn(async (_token: string | null): Promise<AuthResult<TokenResponse>> => ({ ok: false, error: "refresh_invalid" })),
-    logout: jest.fn(async (_token: string | null): Promise<AuthResult<void>> => {
-      calls.push("api.logout");
-      return { ok: true, value: undefined };
-    }),
+    refresh: jest.fn(async (_value: string): Promise<AuthResult<TokenResponse>> => ({ ok: false, error: "server" })),
+    endSessionUrl: jest.fn(async (_uri: string) => END_SESSION_URL),
   };
 }
 
@@ -65,16 +65,19 @@ describe("unsyncedMessage", () => {
 });
 
 describe("logout", () => {
-  it("calls the API logout, clears the tokens and clears the database", async () => {
+  it("clears the tokens and the database, then ends the session on the auth service", async () => {
     mockStore.refreshToken = "refresh-1";
     mockStore.lastUserId = "user-1";
-    const api = mockApi();
-    api.refresh.mockResolvedValue({
+    const oidc = fakeOidc();
+    oidc.refresh.mockResolvedValue({
       ok: true,
-      value: { access_token: "a", expires_in: 600, user_id: "user-1", session_id: "s1", refresh_token: "refresh-2" },
+      value: { access_token: "a", expires_in: 600, user_id: "user-1", refresh_token: "refresh-2" },
+    });
+    const endSession = jest.fn(async (_url: string) => {
+      calls.push("endSession");
     });
     const { result } = await renderHook(() => useAuth(), {
-      wrapper: ({ children }: { children: ReactNode }) => createElement(Provider, { api }, children),
+      wrapper: ({ children }: { children: ReactNode }) => createElement(Provider, { oidc, endSession }, children),
     });
     await waitFor(() => expect(result.current.status).toBe("signedIn"));
     const db = fakeDb(0);
@@ -87,10 +90,10 @@ describe("logout", () => {
 
     expect(done).toBe(true);
     expect(confirm).not.toHaveBeenCalled();
-    expect(api.logout).toHaveBeenCalledWith("refresh-2");
+    expect(calls).toEqual(["disconnectAndClear", "endSession"]);
+    expect(endSession).toHaveBeenCalledWith(END_SESSION_URL);
     expect(mockStore.refreshToken).toBeNull();
     expect(mockStore.lastUserId).toBeNull();
-    expect(db.disconnectAndClear).toHaveBeenCalledTimes(1);
     expect(result.current.status).toBe("signedOut");
   });
 
@@ -121,7 +124,7 @@ describe("logout", () => {
 describe("clearOnUserChange", () => {
   it("clears the database before the app connects as the new user", async () => {
     mockStore.lastUserId = "user-1";
-    const api = mockApi();
+    const oidc = fakeOidc();
     const db = fakeDb(0);
 
     function Connect({ children }: { children: ReactNode }) {
@@ -133,15 +136,27 @@ describe("clearOnUserChange", () => {
     }
     const { result } = await renderHook(() => useAuth(), {
       wrapper: ({ children }: { children: ReactNode }) =>
-        createElement(Provider, { api, onUserChange: clearOnUserChange(db) }, createElement(Connect, null, children)),
+        createElement(Provider, { oidc, onUserChange: clearOnUserChange(db) }, createElement(Connect, null, children)),
     });
     await waitFor(() => expect(result.current.status).toBe("reauthRequired"));
 
-    await act(() =>
-      result.current.signIn({ access_token: "a", expires_in: 600, user_id: "user-2", session_id: "s2", refresh_token: "r" }),
-    );
+    await act(() => result.current.signIn({ access_token: "a", expires_in: 600, user_id: "user-2", refresh_token: "r" }));
 
     expect(calls).toEqual(["disconnectAndClear", "connect"]);
+  });
+});
+
+describe("clearUnlessPending", () => {
+  it("clears the local data when nothing waits for upload", async () => {
+    const db = fakeDb(0);
+    await expect(clearUnlessPending(db)()).resolves.toBe(true);
+    expect(db.disconnectAndClear).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the local data while changes wait for upload", async () => {
+    const db = fakeDb(2);
+    await expect(clearUnlessPending(db)()).resolves.toBe(false);
+    expect(db.disconnectAndClear).not.toHaveBeenCalled();
   });
 });
 

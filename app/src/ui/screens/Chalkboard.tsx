@@ -17,7 +17,7 @@ import type { UserSettings } from "../../generated/schema";
 import { useLayoutMode } from "../../hooks/useLayoutMode";
 import { isHovered } from "../components/interaction";
 import { currencyName } from "../components/TransactionRow";
-import { colors, resolveTheme, summaryFontFamily } from "../theme";
+import { CHALK_WHITE, colors, resolveTheme, summaryFontFamily } from "../theme";
 import { Texture } from "../Texture";
 
 type AddType = "expense" | "income";
@@ -32,7 +32,6 @@ type Props = {
   onAdd: (type: AddType) => void;
 };
 
-const CHALK_WHITE = "#f1f1ec";
 
 interface AccountOption {
   id: string;

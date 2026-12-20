@@ -4,7 +4,7 @@ import { createTestDatabase, loadFixture, type TestDatabase } from "../../../tes
 import * as mutations from "../../data/mutations";
 import * as ids from "../../domain/ids";
 import type { Shortcuts } from "../../hooks/useShortcuts";
-import { SessionsScreen, Settings, SyncProblemsScreen, type SessionsApi } from "./Settings";
+import { Settings, SyncProblemsScreen } from "./Settings";
 
 let mockDb: TestDatabase;
 
@@ -93,7 +93,6 @@ function renderSettings(platform: "ios" | "web", handlers: Partial<Record<string
       platform={platform}
       onClose={handlers.onClose ?? noop}
       onOpenSyncProblems={handlers.onOpenSyncProblems ?? noop}
-      onOpenSessions={handlers.onOpenSessions ?? noop}
       onLogout={handlers.onLogout ?? noop}
       onResetLocalData={handlers.onResetLocalData ?? noop}
     />,
@@ -118,7 +117,6 @@ describe("Settings", () => {
     expect(screen.getByText("Home Server Sync")).toBeTruthy();
     expect(screen.getByText("Not synced yet · 0 pending")).toBeTruthy();
     expect(screen.queryByText(/Sync problems/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Devices" })).toBeTruthy();
 
     expect(screen.getByRole("button", { name: "Dark Theme, Off" })).toBeTruthy();
     expect(screen.getByRole("switch", { name: "Show Transaction Note" }).props.value).toBe(true);
@@ -340,7 +338,6 @@ describe("Settings", () => {
         platform="web"
         onClose={onClose}
         onOpenSyncProblems={noop}
-        onOpenSessions={noop}
         onLogout={noop}
         onResetLocalData={noop}
       />,
@@ -348,17 +345,15 @@ describe("Settings", () => {
     expect(mockShortcuts.cancel).toBeUndefined();
   });
 
-  it("calls the handlers for Devices, Reset local data and Log out", async () => {
-    const onOpenSessions = jest.fn();
+  it("calls the handlers for Reset local data and Log out", async () => {
     const onResetLocalData = jest.fn();
     const onLogout = jest.fn();
-    await renderSettings("web", { onOpenSessions, onResetLocalData, onLogout });
+    await renderSettings("web", { onResetLocalData, onLogout });
 
-    await fireEvent.press(screen.getByRole("button", { name: "Devices" }));
+    expect(screen.queryByRole("button", { name: "Devices" })).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Reset local data" }));
     await fireEvent.press(screen.getByRole("button", { name: "Log out" }));
 
-    expect(onOpenSessions).toHaveBeenCalled();
     expect(onResetLocalData).toHaveBeenCalled();
     expect(onLogout).toHaveBeenCalled();
   });
@@ -513,40 +508,5 @@ describe("SyncProblemsScreen", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Discard, category is in use" }));
 
     expect(mockDb.prepare("SELECT id FROM sync_problems ORDER BY id").all()).toEqual([{ id: "p1" }, { id: "p3" }, { id: "p4" }]);
-  });
-});
-
-describe("SessionsScreen", () => {
-  function fakeApi(): jest.Mocked<SessionsApi> {
-    return {
-      list: jest.fn(async () => ({
-        ok: true as const,
-        value: [
-          { id: "s1", device_name: "iPhone 16", created_at: "2026-10-01T10:00:00Z", last_used_at: "2026-10-19T09:00:00Z", current: false },
-          { id: "s2", device_name: "Firefox", created_at: "2026-10-02T10:00:00Z", last_used_at: "2026-10-18T09:00:00Z", current: false },
-        ],
-      })),
-      revoke: jest.fn(async (_id: string) => ({ ok: true as const, value: undefined })),
-    };
-  }
-
-  it("lists the devices and marks the current one", async () => {
-    const api = fakeApi();
-    await render(<SessionsScreen api={api} currentSessionId="s1" onClose={noop} />);
-
-    expect(await screen.findByText("iPhone 16")).toBeTruthy();
-    expect(screen.getByText("Firefox")).toBeTruthy();
-    expect(screen.getByText("This device")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Revoke iPhone 16" })).toBeNull();
-  });
-
-  it("revokes another device and removes it from the list", async () => {
-    const api = fakeApi();
-    await render(<SessionsScreen api={api} currentSessionId="s1" onClose={noop} />);
-
-    await fireEvent.press(await screen.findByRole("button", { name: "Revoke Firefox" }));
-
-    expect(api.revoke).toHaveBeenCalledWith("s2");
-    await waitFor(() => expect(screen.queryByText("Firefox")).toBeNull());
   });
 });

@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/KaloyanYosifov/auth/authverify"
+
 	"github.com/KaloyanYosifov/money-tracker/api/internal/aiclient"
 	"github.com/KaloyanYosifov/money-tracker/api/internal/alerts"
 	"github.com/KaloyanYosifov/money-tracker/api/internal/config"
@@ -32,7 +34,7 @@ const advisorPollInterval = 5 * time.Second
 
 const alertCheckTimeout = 30 * time.Second
 
-const usage = "usage: mtapi <serve|migrate|admin|insights>"
+const usage = "usage: mtapi <serve|migrate|insights>"
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -47,8 +49,6 @@ func main() {
 		err = serve(logger)
 	case "migrate":
 		err = migrate()
-	case "admin":
-		err = admin(os.Args[2:], os.Stdout)
 	case "insights":
 		err = insightsCmd(os.Args[2:], logger)
 	default:
@@ -76,8 +76,13 @@ func serve(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	if cfg.TOTPDisabled {
-		logger.Warn("DISABLE_TOTP is set: login and invite setup skip the TOTP step. Use this only for local tests.")
+	verifier, err := authverify.New(authverify.Config{
+		Issuer:   cfg.AuthIssuer,
+		JWKSURL:  cfg.AuthJWKSURL,
+		Audience: "mt-api",
+	})
+	if err != nil {
+		return err
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -87,7 +92,7 @@ func serve(logger *slog.Logger) error {
 		return err
 	}
 	defer pool.Close()
-	srv := httpserver.New(cfg, logger, pool)
+	srv := httpserver.New(cfg, logger, pool, verifier)
 
 	// The workers must stop before pool.Close, so the shutdown path waits for
 	// them explicitly. They log through the default logger.

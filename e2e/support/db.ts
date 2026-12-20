@@ -1,4 +1,4 @@
-import { psql } from "./stack.ts";
+import { authPsql, psql } from "./stack.ts";
 
 /** The tables that sync and carry a user_id. */
 export const SYNCED_TABLES = [
@@ -32,8 +32,8 @@ export function rowCounts(userId: string): Record<SyncedTable, number> {
   return counts;
 }
 
-/** The user ID for an email, or null if the user does not exist. */
+/** The user ID for an email in the auth service, or null if the user does not exist. */
 export function userIdByEmail(email: string): string | null {
-  const rows = query("SELECT id FROM users WHERE email = :'email';", { email });
+  const rows = authPsql("SELECT id FROM users WHERE email = :'email';", { vars: { email }, readOnly: true });
   return rows[0]?.[0] ?? null;
 }

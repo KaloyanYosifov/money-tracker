@@ -2,20 +2,15 @@ package sync_test
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
-	"github.com/KaloyanYosifov/go-shares/auth"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	mtauth "github.com/KaloyanYosifov/money-tracker/api/internal/auth"
 	"github.com/KaloyanYosifov/money-tracker/api/internal/sync"
 	"github.com/KaloyanYosifov/money-tracker/api/internal/testutil"
 )
@@ -44,30 +39,21 @@ type existingBody struct {
 
 type existingEnv struct {
 	handler http.Handler
-	tokens  *auth.Tokens
+	iss     *testutil.Issuer
 }
 
 func newExistingEnv(t *testing.T, pool *pgxpool.Pool) *existingEnv {
 	t.Helper()
-	_, key, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	authCfg := mtauth.Config("https://money.example.com")
-	tokens := auth.NewTokens(key, authCfg.Issuer, authCfg.Audiences)
-	h := auth.NewHandlers(auth.Deps{Pool: pool, Tokens: tokens, Config: authCfg})
+	iss := testutil.NewIssuer(t)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return &existingEnv{handler: h.RequireUser(sync.NewExistingHandler(pool, logger)), tokens: tokens}
+	return &existingEnv{handler: iss.Verifier.RequireUser(sync.NewExistingHandler(pool, logger)), iss: iss}
 }
 
 func (e *existingEnv) get(t *testing.T, userID string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, "/api/import/existing", nil)
 	if userID != "" {
-		tok, err := e.tokens.IssueAccessToken(userID, time.Now())
-		if err != nil {
-			t.Fatal(err)
-		}
+		tok := e.iss.Token(userID, "user@example.test", "mt-api")
 		req.Header.Set("Authorization", "Bearer "+tok)
 	}
 	rec := httptest.NewRecorder()

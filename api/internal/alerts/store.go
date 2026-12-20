@@ -8,6 +8,21 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// withUserLock runs fn while it holds a lock for the alerts of userID, so
+// that two api replicas do not send the same alert. The lock ends with the
+// transaction.
+func withUserLock(ctx context.Context, pool *pgxpool.Pool, userID string, fn func() error) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('rule_alerts:' || $1, 0))`, userID); err != nil {
+		return fmt.Errorf("lock alerts of user: %w", err)
+	}
+	return fn()
+}
+
 type alertUser struct {
 	ID, Topic string
 }

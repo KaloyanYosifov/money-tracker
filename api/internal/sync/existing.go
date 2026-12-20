@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/KaloyanYosifov/go-shares/auth"
+	"github.com/KaloyanYosifov/auth/authverify"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -35,10 +35,10 @@ type existingBody struct {
 
 // NewExistingHandler serves GET /api/import/existing: the currency, accounts
 // and categories of the user, so that an import can match its records to
-// them. Wrap it in auth.Handlers.RequireUser.
+// them. Wrap it in authverify.Verifier.RequireUser.
 func NewExistingHandler(pool *pgxpool.Pool, logger *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		userID := auth.UserID(r.Context())
+		userID := authverify.UserID(r.Context())
 		if userID == "" {
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return

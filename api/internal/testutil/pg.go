@@ -5,7 +5,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/KaloyanYosifov/go-shares/pgtest"
+	"github.com/KaloyanYosifov/auth/pgtest"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/KaloyanYosifov/money-tracker/api/internal/db"

@@ -1,18 +1,10 @@
-import { useRouter, type Href } from "expo-router";
-
 import { AuthScreen } from "../../src/ui/auth/AuthUI";
-import { LoginForm, setPendingMfaToken } from "../../src/ui/auth/LoginForms";
+import { LoginButton } from "../../src/ui/auth/LoginForms";
 
 export default function LoginScreen() {
-  const router = useRouter();
   return (
-    <AuthScreen title="Log in">
-      <LoginForm
-        onMfaToken={(mfaToken) => {
-          setPendingMfaToken(mfaToken);
-          router.push("/login-totp" as Href);
-        }}
-      />
+    <AuthScreen title="Log in" text="Your data stays on this device and syncs to your own server.">
+      <LoginButton label="Log in" />
     </AuthScreen>
   );
 }

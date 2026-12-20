@@ -223,7 +223,7 @@ export function SidebarPage({ routeName, title, children, theme = colors.light }
             >
               <Text style={[styles.arrow, { color: theme.ink }]}>›</Text>
             </Pressable>
-            {/* The wrapper centres the pill in the row. Its fixed width keeps the arrows in place when the label changes. */}
+            {/* The wrapper takes the free width: the arrows and the pill sit next to the title, and the control at the right edge. */}
             <View style={styles.pillSlot}>
               <PeriodPill period={period} kind={kind} settings={settings} onChange={setPeriod} theme={theme} />
             </View>
@@ -393,7 +393,8 @@ const styles = StyleSheet.create({
     marginRight: "auto",
   },
   pillSlot: {
-    width: 230,
+    flex: 1,
+    minWidth: 0,
   },
   arrowButton: {
     width: 32,

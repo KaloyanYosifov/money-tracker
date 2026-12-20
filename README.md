@@ -7,13 +7,13 @@ An offline-first money tracker for iPhone, iPad and the browser. The data syncs 
 | Path | Contents |
 |---|---|
 | `app/` | Expo (React Native) app for iOS and the web |
-| `api/` | Go API: login, TOTP, JWT and JWKS, upload of changes to PostgreSQL |
+| `api/` | Go API: checks the access tokens of the auth service, first-run setup, upload of changes to PostgreSQL, price and alert workers |
 | `ai/` | Go AI gateway that calls the Claude Code CLI for AI Insights |
 | `schema/` | JSON Schemas for the synced records, and the code generator for TypeScript and Go types |
 | `sync/` | PowerSync sync rules |
 | `e2e/` | End-to-end tests: Playwright (web), Maestro (iOS) and cross-app scenarios |
 | `deploy/docker/` | Dockerfiles and the nginx config for the web image |
-| `deploy/compose/` | Local stack: PostgreSQL, PowerSync, the API, the AI gateway (Claude token in `ai.env`, see `ai.env.example`), Toxiproxy and the web app |
+| `deploy/compose/` | Local stack: PostgreSQL, the auth service (`http://localhost:8089`), PowerSync, the API, the AI gateway (Claude token in `ai.env`, see `ai.env.example`), Toxiproxy and the web app (`http://localhost:8088`). The API is on `http://localhost:18082` and PowerSync on `http://localhost:18081` |
 | `docs/` | Plans and operations notes |
 
 ## Commands
@@ -27,17 +27,17 @@ An offline-first money tracker for iPhone, iPad and the browser. The data syncs 
 | `make test-app` | Runs the app tests (`npm --workspace app test`) |
 | `make test` | Runs `test-api` and `test-app` |
 | `make stack-up` | Builds and starts the local stack with Docker Compose, and waits until it is healthy |
-| `DISABLE_TOTP=true make stack-up` | Starts the local stack with no TOTP step at login and invite setup. Only for manual tests: the e2e suites need TOTP, and the API refuses the flag unless `PUBLIC_URL` is a localhost URL |
+| `DISABLE_TOTP=true make stack-up` | Starts the local stack with no TOTP step at login and invite setup in the auth service (`http://localhost:8089`). Only for manual tests: the e2e suites need TOTP, and the auth service refuses the flag unless `AUTH_ISSUER` is a localhost URL |
 | `make stack-up-no-otp` | Runs the stack with `DISABLE_TOTP=true`, then runs `scripts/seed-dev-user.sh`. The script creates the admin user `dev@example.com` with the password `devpassword` if that user does not exist |
 | `make stack-down` | Stops the local stack and deletes its volumes |
-| `make invite` | Runs `scripts/invite-user.sh`: asks for the email, the currency (default `EUR`) and the role (`user` or `admin`, default `user`), then creates an invite in the local stack and prints the invite URL |
-| `make ios-device` | Builds a Release of the iOS app and installs it on an iPhone that is connected by USB. It asks which device to use, or set `IOS_DEVICE=<name or UDID>`. The app uses the production URLs from `app/eas.json`. To change them, set `IOS_API_URL` and `IOS_POWERSYNC_URL`. One time setup: turn on Developer Mode on the iPhone, and select your team in Xcode under Signing & Capabilities of the MoneyTracker target |
-| `make e2e-stack-up` | Starts the e2e stack: a second Compose project (`money-tracker-e2e`) with its own database, on the dev ports plus 10000 (API 28080, PowerSync 28081, web 28088). The e2e suites use only this stack and delete its data before they run, so the dev data stays |
+| `make invite EMAIL=<email>` | Runs `/auth-server admin invite --email <email>` in the `auth` container of the local stack and prints the invite URL |
+| `make ios-device` | Builds a Release of the iOS app and installs it on an iPhone that is connected by USB. It asks which device to use, or set `IOS_DEVICE=<name or UDID>`. The app uses the production URLs from `app/eas.json`. To change them, set `IOS_API_URL`, `IOS_POWERSYNC_URL` and `IOS_AUTH_ISSUER`. One time setup: turn on Developer Mode on the iPhone, and select your team in Xcode under Signing & Capabilities of the MoneyTracker target |
+| `make e2e-stack-up` | Starts the e2e stack: a second Compose project (`money-tracker-e2e`) with its own database, on its own ports (API 28080, PowerSync 28081, web 28088). The e2e suites use only this stack and delete its data before they run, so the dev data stays |
 | `make e2e-stack-down` | Stops the e2e stack and deletes its volumes |
 | `make e2e-web` | Runs the Playwright web suite (`npm --workspace e2e run test:web`) against the e2e stack |
 | `make e2e-ios` | Runs the Maestro iOS suite against the e2e stack, on the `IOS_PHONE_SIMULATOR` (default "iPhone 17e") and `IOS_TABLET_SIMULATOR` (default "iPad (A16)") simulators, so the dev simulators keep their dev build |
 | `make e2e-cross` | Runs the cross-app scenarios (web and iOS) against the e2e stack |
-| `make import` or `node scripts/import-spending-tracker.ts [<backup>]` | Imports a Spending Tracker backup (its SQLite file) through the API. It asks for the backup path if you do not give it (`make import BACKUP=<path>`), and for the login. It shows the mapping and a summary, then asks to import, edit the mapping or stop. Edit opens `mapping.json` in `$EDITOR` and shows the new summary. A later run uses the saved `mapping.json`; delete it to get a new proposal. A second import updates the same rows and creates no duplicates. Options: `--api <url>` (default `http://localhost:18080`) and `--mapping <path>` |
+| `make import` or `node scripts/import-spending-tracker.ts [<backup>]` | Imports a Spending Tracker backup (its SQLite file) through the API. It asks for the backup path if you do not give it (`make import BACKUP=<path>`). For the login it opens the browser on the auth host and gets the redirect on `http://127.0.0.1:18765/callback`; if the browser does not open, open the URL that it prints. It shows the mapping and a summary, then asks to import, edit the mapping or stop. Edit opens `mapping.json` in `$EDITOR` and shows the new summary. A later run uses the saved `mapping.json`; delete it to get a new proposal. A second import updates the same rows and creates no duplicates. Options: `--api <url>` (default `http://localhost:18082`), `--auth <url>` (the auth issuer, default `http://localhost:8089`) and `--mapping <path>` |
 
 The npm scripts `npm run generate` and `npm run check-generated` do the same as the `make` targets.
 

@@ -9,24 +9,48 @@ export const API_URL: string =
 
 export const POWERSYNC_URL: string = process.env.EXPO_PUBLIC_POWERSYNC_URL ?? "";
 
-let runtimePowerSyncUrl: Promise<string> | null = null;
+export const AUTH_ISSUER: string = process.env.EXPO_PUBLIC_AUTH_ISSUER ?? "";
+
+interface RuntimeConfig {
+  powersyncUrl?: string;
+  authIssuer?: string;
+}
+
+let runtimeConfig: Promise<RuntimeConfig> | null = null;
+
+/** The web image serves /config.json from its environment, so one image works in each environment. */
+function getRuntimeConfig(): Promise<RuntimeConfig> {
+  runtimeConfig ??= fetch("/config.json")
+    .then((res) => {
+      if (!res.ok) throw new Error(`config.json: HTTP ${res.status}`);
+      return res.json();
+    })
+    .catch(() => {
+      // Try again on the next call, for example after the network comes back.
+      runtimeConfig = null;
+      return {};
+    });
+  return runtimeConfig;
+}
 
 /**
  * The PowerSync URL. A build-time EXPO_PUBLIC_POWERSYNC_URL wins. Without it, the
- * web app reads the URL from /config.json, which the web image serves from its
- * POWERSYNC_URL environment variable, so one image works in each environment.
+ * web app reads powersyncUrl from /config.json.
  */
 export function getPowerSyncUrl(): Promise<string> {
   if (POWERSYNC_URL || Platform.OS !== "web") {
     return Promise.resolve(POWERSYNC_URL);
   }
-  runtimePowerSyncUrl ??= fetch("/config.json")
-    .then((res) => (res.ok ? res.json() : {}))
-    .then((config: { powersyncUrl?: string }) => config.powersyncUrl ?? "")
-    .catch(() => {
-      // Try again on the next call, for example after the network comes back.
-      runtimePowerSyncUrl = null;
-      return "";
-    });
-  return runtimePowerSyncUrl;
+  return getRuntimeConfig().then((config) => config.powersyncUrl ?? "");
+}
+
+/**
+ * The OIDC issuer. A build-time EXPO_PUBLIC_AUTH_ISSUER wins. Without it, the
+ * web app reads authIssuer from /config.json.
+ */
+export function getAuthIssuer(): Promise<string> {
+  if (AUTH_ISSUER || Platform.OS !== "web") {
+    return Promise.resolve(AUTH_ISSUER);
+  }
+  return getRuntimeConfig().then((config) => config.authIssuer ?? "");
 }

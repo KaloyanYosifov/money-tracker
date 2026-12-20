@@ -39,11 +39,35 @@ services:
     command: ["serve"]
     env_file: dev.env
     environment:
-      # Run "DISABLE_TOTP=true make stack-up" to log in without TOTP. Keep it off for the e2e suites.
-      DISABLE_TOTP: ${DISABLE_TOTP:-false}
       AI_BASE_URL: http://ai:8080
     depends_on:
       migrate:
+        condition: service_completed_successfully
+      auth:
+        condition: service_started
+
+  # The central auth service, with its own database in the same Postgres.
+  auth-migrate:
+    image: ${AUTH_SERVER_IMAGE:-kyosifov/auth-server:latest}
+    command: ["migrate"]
+    env_file: auth.env
+    volumes:
+      - ./auth-clients.yaml:/config/auth-clients.yaml:ro
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  auth:
+    image: ${AUTH_SERVER_IMAGE:-kyosifov/auth-server:latest}
+    command: ["serve"]
+    env_file: auth.env
+    volumes:
+      - ./auth-clients.yaml:/config/auth-clients.yaml:ro
+    ports:
+      - "8089:8080"
+    depends_on:
+      auth-migrate:
         condition: service_completed_successfully
 
   # The AI gateway. It has no database access. Without a token it starts, but
@@ -72,13 +96,15 @@ services:
       POWERSYNC_CONFIG_PATH: /config/powersync.yaml
       PS_DATA_SOURCE_URI: postgres://powersync_repl:powersync-repl-dev@postgres:5432/money
       PS_STORAGE_SOURCE_URI: postgres://powersync_storage:powersync-storage-dev@postgres:5432/powersync_storage
-      PS_JWKS_URI: http://api:8080/api/.well-known/jwks.json
+      PS_JWKS_URI: http://auth:8080/keys
     volumes:
       - ./powersync.yaml:/config/powersync.yaml:ro
     depends_on:
       migrate:
         condition: service_completed_successfully
       api:
+        condition: service_started
+      auth:
         condition: service_started
 
   toxiproxy:
@@ -88,11 +114,11 @@ services:
       - ./toxiproxy.json:/config/toxiproxy.json:ro
     ports:
       - "8474:8474"
-      - "18080:18080"
+      - "18082:18080"
       - "18081:18081"
       # The iOS app in the cross-app suite uses its own pair of proxies.
-      - "18090:18090"
-      - "18091:18091"
+      - "18092:18090"
+      - "18093:18091"
     depends_on:
       - api
       - powersync
@@ -105,6 +131,7 @@ services:
       API_UPSTREAM: http://toxiproxy:18080
       POWERSYNC_URL: http://localhost:18081
       POWERSYNC_WS_URL: ws://localhost:18081
+      AUTH_ISSUER: http://localhost:8089
     ports:
       - "8088:8080"
     depends_on:

@@ -12,7 +12,7 @@ import { PaperBar } from "../components/PaperBar";
 import { SegmentedControl } from "../components/SegmentedControl";
 import { useBottomInset } from "../nav/bottomInset";
 import { Texture } from "../Texture";
-import { paperTint, summaryFontFamily, type ThemeColors } from "../theme";
+import { CHALK_WHITE, paperTint, summaryFontFamily, type ThemeColors } from "../theme";
 import { useScreenSettings } from "./manage";
 
 export type Range = "1M" | "6M" | "1Y" | "All";
@@ -29,7 +29,6 @@ const RANGE_NAMES: Record<Range, string> = { "1M": "last month", "6M": "last 6 m
 
 const STALE_MS = 3 * 60 * 60 * 1000;
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const CHALK_WHITE = "#f1f1ec";
 
 /** The points of a series from the start of the range up to today. */
 export function inRange<T extends { date: string }>(points: T[], range: Range, today: string): T[] {
@@ -198,7 +197,9 @@ export function PortfolioScreen({ locale, onOpen, onAdd, onPlan }: Props) {
         </Texture>
 
         <PaperBar theme={theme} style={styles.bar}>
-          <SegmentedControl options={RANGES} value={range} onChange={setRange} theme={theme} />
+          <View style={styles.rangeSlot}>
+            <SegmentedControl options={RANGES} value={range} onChange={setRange} theme={theme} />
+          </View>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Plan"
@@ -374,9 +375,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     padding: 12,
   },
+  rangeSlot: {
+    flex: 1,
+    minWidth: 0,
+  },
   add: {
-    position: "absolute",
-    right: 14,
     minWidth: 44,
     minHeight: 44,
     borderRadius: 22,
@@ -388,8 +391,6 @@ const styles = StyleSheet.create({
     fontWeight: "200",
   },
   plan: {
-    position: "absolute",
-    right: 62,
     minHeight: 44,
     paddingHorizontal: 10,
     borderRadius: 22,

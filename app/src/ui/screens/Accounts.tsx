@@ -3,8 +3,9 @@ import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { archiveAccount, deleteAccount, restoreAccount, saveAccount } from "../../data/mutations";
+import { useAccountBalances } from "../../data/queries";
 import { deleteSyncProblem, problemRecord, useSyncProblem } from "../../data/syncProblems";
-import { amountInputText, parseSignedAmount } from "../../domain/money";
+import { amountInputText, formatAmount, parseSignedAmount } from "../../domain/money";
 import { validateAccount } from "../../domain/validation";
 import type { Account } from "../../generated/schema";
 import { useShortcuts } from "../../hooks/useShortcuts";
@@ -14,6 +15,7 @@ import { ThemedSwitch } from "../components/ThemedSwitch";
 import { useBottomInset } from "../nav/bottomInset";
 import { Texture } from "../Texture";
 import { paperTint, type ThemeColors } from "../theme";
+import { spokenAmount } from "./Chalkboard";
 import {
   ColorPalette,
   defaultPlatform,
@@ -47,8 +49,11 @@ type ScreenProps = {
 /** The Accounts page: the Transfer button, the accounts and the footer hint. */
 export function AccountsScreen({ platform, onOpen, onNew, onTransfer }: ScreenProps) {
   const db = usePowerSync();
-  const { theme } = useScreenSettings();
+  const { settings, theme } = useScreenSettings();
   const { data } = useQuery<Account>("SELECT * FROM accounts ORDER BY sort_order, name");
+  const { data: balanceRows } = useAccountBalances();
+  const currency = settings?.currency_code ?? "EUR";
+  const balances = new Map(balanceRows.map((row) => [row.account_id, row.balance]));
 
   const active = data.filter((a) => !a.archived_at);
   const archived = data.filter((a) => a.archived_at);
@@ -93,6 +98,16 @@ export function AccountsScreen({ platform, onOpen, onNew, onTransfer }: ScreenPr
           platform={platform ?? defaultPlatform()}
           theme={theme}
           icon={(a) => <PersonIcon color={a.color} testID={`account-icon-${a.id}`} />}
+          detail={(a) => {
+            // The balance query leaves out these accounts, so their 0 is not a real balance.
+            const balance = a.exclude_from_carry_over ? undefined : balances.get(a.id);
+            if (balance === undefined) return undefined;
+            return {
+              text: formatAmount(balance, currency),
+              color: balance < 0 ? theme.listRed : theme.ink,
+              spoken: `balance ${spokenAmount(balance, currency)}`,
+            };
+          }}
           onOpen={onOpen}
           onReorder={(ids) => void reorder(ids)}
           onRestore={(id) => void restoreAccount(db, id)}

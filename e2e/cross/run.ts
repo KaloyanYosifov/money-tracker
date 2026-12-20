@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 
 import { runMaestroFlow } from "../support/maestro.ts";
-import { resetData, waitForStack } from "../support/stack.ts";
+import { AUTH_URL, resetData, waitForStack } from "../support/stack.ts";
 import { resetProxies } from "../support/toxiproxy.ts";
 import { maestroLoginEnv } from "../support/totp.ts";
 import { lastUsedStep, logIn, markStepUsed, newAppContext, newUser, waitForSynced } from "../web/fixtures.ts";
@@ -57,11 +57,20 @@ function boot(sim: Simulator): void {
   run("xcrun", ["simctl", "bootstatus", sim.udid, "-b"]);
 }
 
-/** Builds the Release app against the iOS proxies and installs it on the simulator. */
+/**
+ * Builds the Release app against the iOS proxies and the auth service of the e2e stack, and
+ * installs it on the simulator. See buildApp in e2e/ios/run.ts for the ephemeral session.
+ */
 function buildApp(sim: Simulator): void {
   run("npx", ["expo", "run:ios", "--configuration", "Release", "--no-bundler", "--device", sim.udid], {
     cwd: APP_DIR,
-    env: { ...process.env, EXPO_PUBLIC_API_URL: IOS_API_URL, EXPO_PUBLIC_POWERSYNC_URL: IOS_POWERSYNC_URL },
+    env: {
+      ...process.env,
+      EXPO_PUBLIC_API_URL: IOS_API_URL,
+      EXPO_PUBLIC_POWERSYNC_URL: IOS_POWERSYNC_URL,
+      EXPO_PUBLIC_AUTH_ISSUER: AUTH_URL,
+      EXPO_PUBLIC_AUTH_EPHEMERAL: "1",
+    },
   });
 }
 

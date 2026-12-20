@@ -83,6 +83,9 @@ export function paperTint(theme: ThemeColors): string | undefined {
 /** Font family name that the root layout registers with expo-font. */
 export const MONO_FONT = "DroidSansMono";
 
+/** The text colour on the chalkboard (chalkBackground), the same in both themes. */
+export const CHALK_WHITE = "#f1f1ec";
+
 export function resolveTheme(setting: UserSettings["theme"], system: ColorSchemeName): ThemeName {
   if (setting === "system") {
     return system === "dark" ? "dark" : "light";

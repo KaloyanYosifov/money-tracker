@@ -2,8 +2,6 @@ package prices
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,10 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/KaloyanYosifov/go-shares/auth"
+	"github.com/KaloyanYosifov/auth/ratelimit"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	mtauth "github.com/KaloyanYosifov/money-tracker/api/internal/auth"
 	"github.com/KaloyanYosifov/money-tracker/api/internal/testutil"
 )
 
@@ -47,34 +44,25 @@ func (s *stubSource) Chart(_ context.Context, symbol string, _ time.Time) (Chart
 type handlerEnv struct {
 	search http.Handler
 	add    http.Handler
-	tokens *auth.Tokens
+	iss    *testutil.Issuer
 }
 
 func newHandlerEnv(t *testing.T, pool *pgxpool.Pool, src PriceSource) *handlerEnv {
 	t.Helper()
-	_, key, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	authCfg := mtauth.Config("https://money.example.com")
-	tokens := auth.NewTokens(key, authCfg.Issuer, authCfg.Audiences)
-	h := auth.NewHandlers(auth.Deps{Pool: pool, Tokens: tokens, Config: authCfg})
+	iss := testutil.NewIssuer(t)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	limiter := auth.NewIPLimiter()
+	limiter := ratelimit.NewIPLimiter()
 	return &handlerEnv{
-		search: h.RequireUser(NewSearchHandler(src, limiter, logger)),
-		add:    h.RequireUser(NewAddHandler(pool, src, limiter, logger)),
-		tokens: tokens,
+		search: iss.Verifier.RequireUser(NewSearchHandler(src, limiter, logger)),
+		add:    iss.Verifier.RequireUser(NewAddHandler(pool, src, limiter, logger)),
+		iss:    iss,
 	}
 }
 
 func (e *handlerEnv) serve(t *testing.T, h http.Handler, req *http.Request, userID string) *httptest.ResponseRecorder {
 	t.Helper()
 	if userID != "" {
-		tok, err := e.tokens.IssueAccessToken(userID, time.Now())
-		if err != nil {
-			t.Fatal(err)
-		}
+		tok := e.iss.Token(userID, "user@example.test", "mt-api")
 		req.Header.Set("Authorization", "Bearer "+tok)
 	}
 	rec := httptest.NewRecorder()

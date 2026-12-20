@@ -2,8 +2,6 @@ package httpserver
 
 import (
 	"bytes"
-	"crypto/ed25519"
-	"crypto/rand"
 	"io"
 	"log/slog"
 	"net/http"
@@ -12,21 +10,50 @@ import (
 	"testing"
 
 	"github.com/KaloyanYosifov/money-tracker/api/internal/config"
+	"github.com/KaloyanYosifov/money-tracker/api/internal/testutil"
 )
 
 func newTestHandler(t *testing.T) http.Handler {
 	t.Helper()
-	_, key, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
+	return newTestHandlerWith(t, testutil.NewIssuer(t))
+}
+
+func newTestHandlerWith(t *testing.T, iss *testutil.Issuer) http.Handler {
+	t.Helper()
 	cfg := &config.Config{
-		ListenAddr:    ":0",
-		CORSOrigins:   []string{"http://localhost:8081"},
-		JWTPrivateKey: key,
-		JWTIssuer:     "https://money.example.com",
+		ListenAddr:  ":0",
+		CORSOrigins: []string{"http://localhost:8081"},
 	}
-	return New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), nil).Handler
+	return New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), nil, iss.Verifier).Handler
+}
+
+func TestAuthRoutesGone(t *testing.T) {
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{}`))
+	newTestHandler(t).ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", rec.Code)
+	}
+}
+
+func TestUploadNeedsCentralToken(t *testing.T) {
+	iss := testutil.NewIssuer(t)
+	h := newTestHandlerWith(t, iss)
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/sync/upload", strings.NewReader("not json")))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("no token: status = %d, want 401", rec.Code)
+	}
+
+	// The body is invalid, so the handler answers before it uses the database.
+	req := httptest.NewRequest(http.MethodPost, "/api/sync/upload", strings.NewReader("not json"))
+	req.Header.Set("Authorization", "Bearer "+iss.Token("6f1c9a5e-0000-4000-8000-000000000001", "a@example.test", "mt-api"))
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code == http.StatusUnauthorized {
+		t.Fatalf("central token: status = 401, body %s", rec.Body)
+	}
 }
 
 func TestHealthz(t *testing.T) {
@@ -89,8 +116,9 @@ func TestCORS(t *testing.T) {
 	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "http://localhost:8081" {
 		t.Errorf("allowed origin: Access-Control-Allow-Origin = %q", got)
 	}
-	if got := rec.Header().Get("Access-Control-Allow-Credentials"); got != "true" {
-		t.Errorf("allowed origin: Access-Control-Allow-Credentials = %q", got)
+	// The api reads only bearer tokens, so it never allows cookies.
+	if got := rec.Header().Get("Access-Control-Allow-Credentials"); got != "" {
+		t.Errorf("allowed origin: Access-Control-Allow-Credentials = %q, want none", got)
 	}
 
 	req = httptest.NewRequest(http.MethodGet, "/healthz", nil)

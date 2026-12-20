@@ -16,7 +16,7 @@ import Svg, { Circle, Path } from "react-native-svg";
 
 import type { UserSettings } from "../../generated/schema";
 import { isHovered } from "../components/interaction";
-import { ListRow } from "../components/ListRow";
+import { ListRow, type ListRowDetail } from "../components/ListRow";
 import { PALETTE } from "../palette";
 import { colors, resolveTheme, type ThemeColors } from "../theme";
 
@@ -99,6 +99,7 @@ type ReorderListProps<T extends ListItem> = {
   platform: ScreenPlatform;
   theme: ThemeColors;
   icon: (item: T) => ReactNode;
+  detail?: (item: T) => ListRowDetail | undefined;
   onOpen: (id: string) => void;
   /** Gets all active IDs in the new order. */
   onReorder: (ids: string[]) => void;
@@ -116,6 +117,7 @@ export function ReorderList<T extends ListItem>({
   platform,
   theme,
   icon,
+  detail,
   onOpen,
   onReorder,
   onRestore,
@@ -143,6 +145,7 @@ export function ReorderList<T extends ListItem>({
             platform={platform}
             theme={theme}
             icon={icon(item)}
+            detail={detail?.(item)}
             dragging={draggingId === item.id}
             onStartDrag={() => setDraggingId(item.id)}
             onEndDrag={(steps) => {
@@ -208,6 +211,7 @@ type ReorderItemProps = {
   platform: ScreenPlatform;
   theme: ThemeColors;
   icon: ReactNode;
+  detail?: ListRowDetail;
   dragging: boolean;
   onStartDrag: () => void;
   /** steps is the number of rows the item moved, negative for up. */
@@ -215,7 +219,7 @@ type ReorderItemProps = {
   onOpen: () => void;
 };
 
-function ReorderItem({ item, platform, theme, icon, dragging, onStartDrag, onEndDrag, onOpen }: ReorderItemProps) {
+function ReorderItem({ item, platform, theme, icon, detail, dragging, onStartDrag, onEndDrag, onOpen }: ReorderItemProps) {
   const startY = useRef<number | null>(null);
   const rowHeight = useRef(DEFAULT_ROW_HEIGHT);
   const [offset, setOffset] = useState(0);
@@ -262,7 +266,7 @@ function ReorderItem({ item, platform, theme, icon, dragging, onStartDrag, onEnd
     >
       <RowWithAction
         theme={theme}
-        row={<ListRow title={item.name} icon={icon} onPress={onOpen} onLongPress={web ? undefined : onStartDrag} theme={theme} />}
+        row={<ListRow title={item.name} icon={icon} detail={detail} onPress={onOpen} onLongPress={web ? undefined : onStartDrag} theme={theme} />}
         action={
           web ? (
             <View

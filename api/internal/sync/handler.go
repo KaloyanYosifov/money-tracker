@@ -5,14 +5,15 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/KaloyanYosifov/go-shares/syncupload"
+	"github.com/KaloyanYosifov/auth/syncupload"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/KaloyanYosifov/money-tracker/api/internal/schema"
 )
 
 // NewUploadHandler serves POST /api/sync/upload with the money registry. Wrap
-// it in auth.Handlers.RequireUser, because it reads the user from auth.UserID.
+// it in authverify.Verifier.RequireUser, because it reads the user from
+// authverify.UserID.
 // The whole batch runs in one transaction. A rejected op does not stop the
 // batch. A server fault rolls back the batch and gives 503, so that the
 // client sends the whole batch again.

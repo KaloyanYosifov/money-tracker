@@ -3,7 +3,7 @@ package sync
 import (
 	"context"
 
-	"github.com/KaloyanYosifov/go-shares/syncupload"
+	"github.com/KaloyanYosifov/auth/syncupload"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/KaloyanYosifov/money-tracker/api/internal/schema"

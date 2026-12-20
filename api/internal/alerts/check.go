@@ -124,7 +124,10 @@ func CheckInstrument(ctx context.Context, pool *pgxpool.Pool, sender Sender, ins
 	}
 	var errs []error
 	for _, u := range users {
-		if err := checkUser(ctx, pool, sender, u, today, pair, triggerFresh); err != nil {
+		err := withUserLock(ctx, pool, u.ID, func() error {
+			return checkUser(ctx, pool, sender, u, today, pair, triggerFresh)
+		})
+		if err != nil {
 			errs = append(errs, fmt.Errorf("user %s: %w", u.ID, err))
 		}
 	}

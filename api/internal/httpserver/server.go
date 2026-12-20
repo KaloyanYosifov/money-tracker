@@ -3,27 +3,25 @@ package httpserver
 import (
 	"log/slog"
 	"net/http"
-	"net/netip"
 	"slices"
 	"time"
 
-	"github.com/KaloyanYosifov/go-shares/auth"
-	"github.com/KaloyanYosifov/go-shares/httpx"
+	"github.com/KaloyanYosifov/auth/authverify"
+	"github.com/KaloyanYosifov/auth/ratelimit"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	mtauth "github.com/KaloyanYosifov/money-tracker/api/internal/auth"
 	"github.com/KaloyanYosifov/money-tracker/api/internal/config"
 	"github.com/KaloyanYosifov/money-tracker/api/internal/metrics"
 	"github.com/KaloyanYosifov/money-tracker/api/internal/prices"
 	"github.com/KaloyanYosifov/money-tracker/api/internal/sync"
-	mtusers "github.com/KaloyanYosifov/money-tracker/api/internal/users"
+	"github.com/KaloyanYosifov/money-tracker/api/internal/users"
 )
 
 const maxBodyBytes = 1 << 20
 
 // New returns an http.Server with the routes and the middleware.
 // The caller calls ListenAndServe and Shutdown.
-func New(cfg *config.Config, logger *slog.Logger, pool *pgxpool.Pool) *http.Server {
+func New(cfg *config.Config, logger *slog.Logger, pool *pgxpool.Pool, verifier *authverify.Verifier) *http.Server {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -31,29 +29,18 @@ func New(cfg *config.Config, logger *slog.Logger, pool *pgxpool.Pool) *http.Serv
 	})
 	// The web nginx proxies only /api/, so /metrics is reachable only in the cluster.
 	mux.Handle("GET /metrics", metrics.Handler())
-	authCfg := mtauth.Config(cfg.JWTIssuer)
-	authHandlers := auth.NewHandlers(auth.Deps{
-		Pool:              pool,
-		Tokens:            auth.NewTokens(cfg.JWTPrivateKey, cfg.JWTIssuer, authCfg.Audiences),
-		TOTPKey:           cfg.TOTPEncKey,
-		CookieSecure:      cfg.CookieSecure,
-		TOTPDisabled:      cfg.TOTPDisabled,
-		ClientIP:          func(r *http.Request) netip.Addr { return httpx.ClientIP(r, cfg.TrustedProxyCIDRs) },
-		Config:            authCfg,
-		OnInviteConfirmed: mtusers.OnInviteConfirmed,
-	})
-	authHandlers.Register(mux)
-	mux.Handle("POST /api/sync/upload", authHandlers.RequireUser(sync.NewUploadHandler(pool, logger)))
-	mux.Handle("GET /api/import/existing", authHandlers.RequireUser(sync.NewExistingHandler(pool, logger)))
+	mux.Handle("POST /api/sync/upload", verifier.RequireUser(sync.NewUploadHandler(pool, logger)))
+	mux.Handle("GET /api/import/existing", verifier.RequireUser(sync.NewExistingHandler(pool, logger)))
+	mux.Handle("/api/setup", verifier.RequireUser(users.NewSetupHandler(pool, logger)))
 
 	var priceSource prices.PriceSource = prices.NewYahoo(cfg.PricesSourceURL, nil)
 	if cfg.PricesFake {
 		priceSource = prices.NewFake()
 	}
-	instrumentLimiter := auth.NewIPLimiter()
+	instrumentLimiter := ratelimit.NewIPLimiter()
 	mux.Handle("GET /api/instruments/search",
-		authHandlers.RequireUser(prices.NewSearchHandler(priceSource, instrumentLimiter, logger)))
-	mux.Handle("POST /api/instruments", authHandlers.RequireUser(prices.NewAddHandler(pool, priceSource, instrumentLimiter, logger)))
+		verifier.RequireUser(prices.NewSearchHandler(priceSource, instrumentLimiter, logger)))
+	mux.Handle("POST /api/instruments", verifier.RequireUser(prices.NewAddHandler(pool, priceSource, instrumentLimiter, logger)))
 
 	var handler http.Handler = mux
 	handler = limitBody(handler)
@@ -107,10 +94,9 @@ func cors(origins []string, next http.Handler) http.Handler {
 		}
 		h := w.Header()
 		h.Set("Access-Control-Allow-Origin", origin)
-		h.Set("Access-Control-Allow-Credentials", "true")
 		if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
 			h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE")
-			h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Requested-With")
+			h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
 			h.Set("Access-Control-Max-Age", "600")
 			w.WriteHeader(http.StatusNoContent)
 			return

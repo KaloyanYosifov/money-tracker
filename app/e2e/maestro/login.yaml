@@ -1,40 +1,40 @@
-# Logs in with password and TOTP from a clean install.
+# Logs in through the auth page with password and TOTP from a clean install.
 # Env: EMAIL, PASSWORD, TOTP_SECRET and MIN_STEP (see scripts/totp.js). The flow makes the code
-# right before it types it.
+# right before it types it. The e2e build uses an ephemeral auth session, so iOS shows no
+# "wants to use ... to Sign In" alert and keeps no auth cookie between flows.
 appId: com.kyosifov.moneytracker
-name: Log in with password and TOTP
+name: Log in through the auth page
 ---
 - launchApp:
     clearState: true
     clearKeychain: true
 - extendedWaitUntil:
     visible:
-      id: login-email
+      id: login-submit
     timeout: 30000
 - tapOn:
-    id: login-email
-- inputText: ${EMAIL}
-- tapOn:
-    id: login-password
-- inputText: ${PASSWORD}
-# Return in the password field logs in. A tap on "Log in" can miss when the iPad keyboard covers it.
-- pressKey: Enter
-# Wait until the login form is gone. The TOTP screen replaces it, but on the iPad the floating number
-# pad of the focused code field hides the app from Maestro, so wait for the form to go, not for the
-# TOTP screen. The code field keeps the focus, so inputText still goes into it.
+    id: login-submit
+# The auth page opens in a web view over the app.
 - extendedWaitUntil:
-    notVisible:
-      id: login-email
+    visible: Email
+    timeout: 30000
+- tapOn: Email
+- inputText: ${EMAIL}
+- tapOn: Password
+- inputText: ${PASSWORD}
+# Return in the password field sends the form. A tap on "Log in" can miss when the keyboard covers it.
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: Authenticator code
     timeout: 15000
 # e2e/ios/run.ts turns off password AutoFill, so iOS shows no "Save Password?" sheet. This tap is a fallback.
 - tapOn:
     text: Not Now
     optional: true
-- tapOn:
-    id: totp-code
-    optional: true
+- tapOn: Code
 - runScript: scripts/totp.js
 - inputText: ${output.totp}
+- pressKey: Enter
 - extendedWaitUntil:
     visible:
       id: tab-spending

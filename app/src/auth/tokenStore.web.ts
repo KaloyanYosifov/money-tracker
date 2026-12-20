@@ -1,13 +1,17 @@
-// The web keeps the refresh token in the HttpOnly mt_refresh cookie, so
-// JavaScript never sees it. Only the last user ID is stored here.
+// The web keeps the refresh token in a module variable, so a reload loses it.
+// The last user ID stays in localStorage for the silent login and offline starts.
 
 const LAST_USER_ID_KEY = "auth_last_user_id";
 
+let refreshToken: string | null = null;
+
 export async function getRefreshToken(): Promise<string | null> {
-  return null;
+  return refreshToken;
 }
 
-export async function setRefreshToken(_token: string | null): Promise<void> {}
+export async function setRefreshToken(token: string | null): Promise<void> {
+  refreshToken = token;
+}
 
 export async function getLastUserId(): Promise<string | null> {
   return localStorage.getItem(LAST_USER_ID_KEY);

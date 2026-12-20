@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { Platform, StyleSheet, useColorScheme, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useSessionActions } from "../../src/data/session";
+import { showLogoutError, useSessionActions } from "../../src/data/session";
 import type { PeriodSettings } from "../../src/domain/period";
 import type { UserSettings } from "../../src/generated/schema";
 import { useDevicePrefs } from "../../src/hooks/useDevicePrefs";
@@ -119,11 +119,6 @@ export default function MainLayout() {
       </Tabs>
     </PeriodProvider>
   );
-}
-
-/** The sidebar shows only in the browser. */
-function showLogoutError() {
-  window.alert("The server did not end the session. Check the connection and try again.");
 }
 
 const styles = StyleSheet.create({

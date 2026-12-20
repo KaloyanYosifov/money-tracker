@@ -11,7 +11,7 @@ import { CashFlowChart } from "../charts/CashFlowChart";
 import { PieChart, percent, type PieSlice } from "../charts/PieChart";
 import { isHovered } from "../components/interaction";
 import { SegmentedControl } from "../components/SegmentedControl";
-import { colors, resolveTheme } from "../theme";
+import { CHALK_WHITE, colors, resolveTheme } from "../theme";
 import { spokenAmount } from "./Chalkboard";
 
 type Tab = "categories" | "cashFlow";
@@ -23,7 +23,6 @@ const TABS: { value: Tab; label: string }[] = [
 
 const CASH_FLOW_PERIODS = 8;
 const SUMMARY_TOP = 5;
-const LANDSCAPE_TEXT = "#f1f1ec";
 
 /** In phone landscape, Reports takes the place of these pages. */
 const LANDSCAPE_PAGES = ["spending", "transactions"];
@@ -71,7 +70,7 @@ export function Reports({
   const theme = colors[resolveTheme(userSettings?.theme ?? "system", scheme ?? "light")];
   const landscape = variant === "landscape";
   const background = landscape ? theme.chalkBackground : theme.row;
-  const text = landscape ? LANDSCAPE_TEXT : theme.ink;
+  const text = landscape ? CHALK_WHITE : theme.ink;
   const currency = userSettings?.currency_code ?? "EUR";
   const format = (minor: number) => formatAmount(minor, currency, locale);
   const spoken = (minor: number) => spokenAmount(minor, currency);

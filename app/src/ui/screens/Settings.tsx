@@ -1,12 +1,11 @@
 import { usePowerSync, useQuery } from "@powersync/react";
 import * as Clipboard from "expo-clipboard";
 import { useIsFocused } from "expo-router";
-import { useContext, useEffect, useState } from "react";
+import { useContext, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type PressableStateCallbackType } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 
 import { saveOverallBudget, updateSettings, type SettingsPatch } from "../../data/mutations";
-import type { DeviceSession, SessionsApi } from "../../data/session";
 import { deleteSyncProblem, EDITABLE_TABLES, type SyncProblem } from "../../data/syncProblems";
 import { newAlertTopic } from "../../domain/ids";
 import { amountInputText, currencySymbol, formatAmount, parseAmount } from "../../domain/money";
@@ -22,8 +21,6 @@ import { ThemedSwitch } from "../components/ThemedSwitch";
 import { useBottomInset } from "../nav/bottomInset";
 import type { ThemeColors } from "../theme";
 import { defaultPlatform, keyboardAppearance, useScreenSettings, type ScreenPlatform } from "./manage";
-
-export type { SessionsApi } from "../../data/session";
 
 type Option<T extends string> = { value: T; label: string };
 
@@ -94,7 +91,6 @@ type SettingsProps = {
   platform?: ScreenPlatform;
   onClose: () => void;
   onOpenSyncProblems: () => void;
-  onOpenSessions: () => void;
   onLogout: () => void;
   onResetLocalData: () => void;
 };
@@ -113,7 +109,6 @@ export function Settings({
   platform,
   onClose,
   onOpenSyncProblems,
-  onOpenSessions,
   onLogout,
   onResetLocalData,
 }: SettingsProps) {
@@ -228,7 +223,6 @@ export function Settings({
           {problemCount > 0 ? (
             <LinkRow label={`Sync problems (${problemCount})`} onPress={onOpenSyncProblems} theme={theme} />
           ) : null}
-          <LinkRow label="Devices" onPress={onOpenSessions} theme={theme} />
         </GroupedSection>
 
         {settings ? (
@@ -763,91 +757,6 @@ function ActionButton({
         {label}
       </Text>
     </Pressable>
-  );
-}
-
-function formatDate(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
-}
-
-/** The devices with a session. The current one is marked, the others can be revoked. */
-export function SessionsScreen({
-  api,
-  currentSessionId,
-  onClose,
-}: {
-  api: SessionsApi;
-  currentSessionId: string | null;
-  onClose: () => void;
-}) {
-  const bottomInset = useBottomInset();
-  const { theme } = useScreenSettings();
-  useEscapeToClose(onClose);
-  const [sessions, setSessions] = useState<DeviceSession[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    void api.list().then((result) => {
-      if (!alive) return;
-      if (result.ok) setSessions(result.value);
-      else setError(result.error === "network" ? "You are offline. Connect to see your devices." : "Could not load the devices.");
-    });
-    return () => {
-      alive = false;
-    };
-  }, [api]);
-
-  async function revoke(session: DeviceSession) {
-    const result = await api.revoke(session.id);
-    if (result.ok) {
-      setSessions((previous) => previous?.filter((s) => s.id !== session.id) ?? null);
-      setError(null);
-    } else {
-      setError(`Could not revoke ${session.device_name}.`);
-    }
-  }
-
-  return (
-    <View style={[styles.screen, { backgroundColor: theme.paper }]}>
-      <ScreenHeader title="Devices" onBack={onClose} theme={theme} />
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: styles.content.paddingBottom + bottomInset }]}>
-        {error ? (
-          <Text allowFontScaling accessibilityRole="alert" style={[styles.intro, { color: theme.listRed }]}>
-            {error}
-          </Text>
-        ) : null}
-        {sessions?.map((session) => {
-          const current = session.current || session.id === currentSessionId;
-          return (
-            <View key={session.id} style={[styles.row, { backgroundColor: theme.row, borderBottomColor: theme.line }]}>
-              <View style={styles.label}>
-                <Text allowFontScaling style={[styles.labelText, { color: theme.ink }]}>
-                  {session.device_name}
-                </Text>
-                <Text allowFontScaling style={[styles.subText, { color: theme.accent }]}>
-                  {`Last used ${formatDate(session.last_used_at)}`}
-                </Text>
-                {current ? (
-                  <Text allowFontScaling style={[styles.subText, { color: theme.listGreen }]}>
-                    This device
-                  </Text>
-                ) : null}
-              </View>
-              {current ? null : (
-                <ActionButton
-                  label="Revoke"
-                  accessibilityLabel={`Revoke ${session.device_name}`}
-                  onPress={() => void revoke(session)}
-                  color={theme.listRed}
-                />
-              )}
-            </View>
-          );
-        })}
-      </ScrollView>
-    </View>
   );
 }
 
