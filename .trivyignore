@@ -1,7 +1,9 @@
-# powersync-service bundles the MongoDB and SQL Server drivers. Our PowerSync
+# powersync-service bundles the MongoDB, SQL Server and MySQL drivers. Our PowerSync
 # config uses Postgres for replication and storage, so these drivers never connect.
 # mongodb: SRV validation and connection pool reuse
 CVE-2026-126837
 CVE-2026-119179
 # tedious: OutgoingMessageStream infinite loop
 CVE-2026-150442
+# mysql2: SQL injection under the NO_BACKSLASH_ESCAPES mode
+CVE-2026-139877
