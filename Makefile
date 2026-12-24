@@ -8,8 +8,10 @@ IOS_TABLET_SIMULATOR ?= iPad (A16)
 IOS_API_URL ?= https://money.kyosifov.com
 IOS_POWERSYNC_URL ?= https://money-sync.kyosifov.com
 IOS_AUTH_ISSUER ?= https://auth.kyosifov.com
+# The LibreOffice profile that gets the import macro.
+LIBREOFFICE_USER ?= $(HOME)/Library/Application Support/LibreOffice/4/user
 
-.PHONY: vulncheck gosec npm-audit security setup generate check-generated test-api test-app test stack-up stack-up-no-otp stack-down invite import ios-device e2e-stack-up e2e-stack-down e2e-web e2e-ios e2e-cross
+.PHONY: vulncheck gosec npm-audit security setup generate check-generated test-api test-app test-libreoffice test e2e-libreoffice libreoffice-macro stack-up stack-up-no-otp stack-down invite import ios-device e2e-stack-up e2e-stack-down e2e-web e2e-ios e2e-cross
 
 setup:
 	./scripts/setup-macos.sh
@@ -27,7 +29,18 @@ test-api:
 test-app:
 	npm --workspace app test
 
-test: test-api test-app
+test-libreoffice:
+	python3 -m unittest discover -s libreoffice
+
+test: test-api test-app test-libreoffice
+
+# Needs LibreOffice. Set SOFFICE if it is not in /Applications.
+e2e-libreoffice:
+	./libreoffice/e2e_test.sh
+
+libreoffice-macro:
+	mkdir -p "$(LIBREOFFICE_USER)/Scripts/python"
+	cp libreoffice/money_tracker_import.py "$(LIBREOFFICE_USER)/Scripts/python/"
 
 GOVULNCHECK_VERSION := v1.10.0
 GOSEC_VERSION := v2.30.0

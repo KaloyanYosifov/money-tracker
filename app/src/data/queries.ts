@@ -103,6 +103,24 @@ export function categoryTotals(
   };
 }
 
+export interface IncomeTotal {
+  name: string;
+  total: number;
+}
+
+/** Income totals per transaction name, largest first. An income without a name uses its category name. */
+export function incomeByName(range: Period, today: string): SqlQuery {
+  return {
+    sql: `SELECT COALESCE(NULLIF(TRIM(t.name), ''), c.name) AS name, SUM(t.amount_minor) AS total
+      FROM transactions t
+      JOIN categories c ON c.id = t.category_id
+      WHERE t.type = 'income' AND t.date BETWEEN ? AND ? AND ${visible}
+      GROUP BY 1
+      ORDER BY 2 DESC, 1 COLLATE NOCASE`,
+    parameters: [range.start, range.end, today],
+  };
+}
+
 // Balance per account from the opening balance and all rows before a date:
 // income minus expense plus transfers in minus transfers out. An account with
 // exclude_from_carry_over has no balance: its rows count only in their period.
@@ -146,7 +164,7 @@ export function carryOver(start: string, accountIds: string[] | null, today: str
   };
 }
 
-function nextDay(date: string): string {
+export function nextDay(date: string): string {
   const [year, month, day] = date.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
 }

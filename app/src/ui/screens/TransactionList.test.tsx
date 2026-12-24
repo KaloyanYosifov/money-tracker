@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 
-import { createTestDatabase, loadFixture, type TestDatabase } from "../../../test/sqlite";
+import { asyncDatabase, createTestDatabase, loadFixture, type TestDatabase } from "../../../test/sqlite";
 import { AppState, Pressable, StyleSheet } from "react-native";
 
 import { UndoProvider, useUndo } from "../../data/UndoProvider";
@@ -24,10 +24,17 @@ jest.mock("expo-router", () => ({
   useIsFocused: () => mockFocused,
 }));
 
+const mockDownloadJson = jest.fn();
+jest.mock("../../export/downloadJson", () => ({
+  downloadJson: (fileName: string, data: unknown) => mockDownloadJson(fileName, data),
+}));
+
 // The hooks run their SQL against the in-memory fixture database.
 // mockLoading simulates a query that has not finished: no rows yet.
 let mockLoading = false;
+const mockAsyncDatabase = asyncDatabase;
 jest.mock("@powersync/react", () => ({
+  usePowerSync: () => mockAsyncDatabase(mockDb),
   useQuery: (sql: string, parameters: unknown[] = []) =>
     mockLoading ? { data: [], isLoading: true } : { data: mockDb.prepare(sql).all(parameters), isLoading: false },
 }));
@@ -108,6 +115,7 @@ beforeEach(() => {
   mockFocused = true;
   mockShortcuts = {};
   execute.mockClear();
+  mockDownloadJson.mockReset();
   load();
 });
 
@@ -138,19 +146,72 @@ describe("TransactionList", () => {
     expect(screen.queryByRole("button", { name: "Export" })).toBeNull();
   });
 
-  it("shows search, Sort, Filter and a disabled Export on the web", async () => {
+  it("shows search, Sort, Filter and Export on the web", async () => {
     await renderList({ layout: "web" });
 
     expect(screen.getByPlaceholderText("Search transactions ( / )")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sort" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Filter" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Export" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Choose account" })).toBeTruthy();
-    const exportButton = screen.getByRole("button", { name: "Export" });
-    expect(exportButton.props.accessibilityState).toEqual(expect.objectContaining({ disabled: true }));
-    expect(screen.queryByText("Coming soon")).toBeNull();
-    await fireEvent(screen.getByTestId("export"), "pointerEnter");
-    expect(screen.getByText("Coming soon")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Previous period" })).toBeNull();
+  });
+
+  it("lists the last 12 months in the Export menu", async () => {
+    jest.setSystemTime(new Date(2026, 9, 19));
+    await renderList({ layout: "web" });
+
+    await fireEvent.press(screen.getByRole("button", { name: "Export" }));
+
+    const items = screen.getAllByRole("menuitem");
+    expect(items).toHaveLength(12);
+    expect(within(items[0]).getByText("October 2026")).toBeTruthy();
+    expect(within(items[11]).getByText("November 2025")).toBeTruthy();
+  });
+
+  it("downloads the picked month", async () => {
+    jest.setSystemTime(new Date(2026, 9, 19));
+    await renderList({ layout: "web" });
+
+    await fireEvent.press(screen.getByRole("button", { name: "Export" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "September 2026" }));
+    await act(async () => {});
+
+    expect(mockDownloadJson).toHaveBeenCalledTimes(1);
+    expect(mockDownloadJson).toHaveBeenCalledWith(
+      "money-tracker-2026-09.json",
+      expect.objectContaining({ month: "2026-09", income: [{ name: "Salary", amount: "1000.00" }] }),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("does not export while a delete can still be undone", async () => {
+    jest.setSystemTime(new Date(2026, 9, 19));
+    await renderList({ layout: "web" });
+    await fireEvent(screen.getByTestId("row-lunch"), "keyDown", { nativeEvent: { key: "Delete" } });
+
+    await fireEvent.press(screen.getByRole("button", { name: "Export" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "October 2026" }));
+    await act(async () => {});
+
+    expect(mockDownloadJson).not.toHaveBeenCalled();
+    expect(screen.getByText("A delete is not finished. Try again in a few seconds.")).toBeTruthy();
+  });
+
+  it("shows an alert when the export fails", async () => {
+    const error = jest.spyOn(console, "error").mockImplementation(() => {});
+    mockDownloadJson.mockImplementation(() => {
+      throw new Error("no download");
+    });
+    jest.setSystemTime(new Date(2026, 9, 19));
+    await renderList({ layout: "web" });
+
+    await fireEvent.press(screen.getByRole("button", { name: "Export" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "September 2026" }));
+    await act(async () => {});
+
+    expect(screen.getByText("The export did not work. Try again.")).toBeTruthy();
+    error.mockRestore();
   });
 
   it("picks one account", async () => {

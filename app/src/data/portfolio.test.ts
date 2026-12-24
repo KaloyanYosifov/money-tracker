@@ -1,6 +1,6 @@
 import { asyncDatabase, createTestDatabase, loadFixture, type TestDatabase } from "../../test/sqlite";
 import { toFixed } from "../domain/decimal";
-import { instrumentDetail, loadPortfolio } from "./portfolio";
+import { instrumentDetail, loadPortfolio, loadPortfolioAt } from "./portfolio";
 
 const today = "2026-10-19";
 
@@ -55,6 +55,56 @@ beforeEach(() => {
 });
 
 afterEach(() => sqlite.close());
+
+describe("loadPortfolioAt", () => {
+  it("leaves out the trades and the closes after the date", async () => {
+    const { holdings } = await loadPortfolioAt(asyncDatabase(sqlite), "EUR", "2026-10-02");
+    const acme = holdings.find((h) => h.symbol === "ACME");
+
+    expect(acme).toMatchObject({ quantity: fixed("10"), close: fixed("100"), closeDate: "2026-10-01" });
+    expect(holdings.map((h) => h.symbol).sort()).toEqual(["ACME", "BETA", "GAMMA"]);
+  });
+
+  it("lists the stocks that were sold on or before the date", async () => {
+    expect((await loadPortfolioAt(asyncDatabase(sqlite), "EUR", today)).soldSymbols).toEqual(["BETA"]);
+    expect((await loadPortfolioAt(asyncDatabase(sqlite), "EUR", "2026-10-02")).soldSymbols).toEqual([]);
+  });
+
+  it("leaves out the swaps after the date", async () => {
+    loadFixture(sqlite, {
+      swaps: [
+        {
+          id: "late",
+          user_id: "u1",
+          from_instrument_id: "acme",
+          to_instrument_id: "gamma",
+          date: "2026-10-18",
+          from_quantity: "8",
+          to_quantity: "1",
+          fee: "0",
+          value: "800",
+          to_value: "800",
+        },
+      ],
+    });
+
+    const before = await loadPortfolioAt(asyncDatabase(sqlite), "EUR", "2026-10-17");
+    expect(before.holdings.find((h) => h.symbol === "ACME")?.quantity).toBe(fixed("8"));
+    expect((await loadPortfolioAt(asyncDatabase(sqlite), "EUR", today)).soldSymbols).toEqual(["ACME", "BETA"]);
+  });
+
+  it("gives the app currency units for one dollar", async () => {
+    expect((await loadPortfolioAt(asyncDatabase(sqlite), "EUR", "2026-10-02")).usdRate).toEqual({
+      value: fixed("0.8"),
+      date: "2026-09-01",
+    });
+    expect((await loadPortfolioAt(asyncDatabase(sqlite), "EUR", today)).usdRate).toEqual({
+      value: fixed("0.909090909091"),
+      date: "2026-10-10",
+    });
+    expect((await loadPortfolioAt(asyncDatabase(sqlite), "EUR", "2026-08-31")).usdRate).toBeNull();
+  });
+});
 
 describe("loadPortfolio", () => {
   it("returns one holding for each instrument with an open quantity, largest value first", async () => {

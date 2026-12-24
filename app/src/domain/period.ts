@@ -99,6 +99,17 @@ export function periodFor(date: string, kind: Exclude<PeriodKind, "custom">, set
   }
 }
 
+/** The first and the last day of a `YYYY-MM` month, without the month_start_day setting. */
+export function calendarMonth(month: string): Period {
+  return periodFor(`${month}-01`, "monthly", { week_start_day: 1, month_start_day: 1, year_start_month: 1 });
+}
+
+/** The `YYYY-MM` month of the date and the months before it, newest first. */
+export function recentMonths(date: string, count: number): string[] {
+  const start = parse(date);
+  return Array.from({ length: count }, (_, i) => format(addMonths(start, -i, 1)).slice(0, 7));
+}
+
 export function shiftPeriod(period: Period, kind: PeriodKind, settings: PeriodSettings, step: number): Period {
   if (kind === "custom") {
     const length = toDays(parse(period.end)) - toDays(parse(period.start)) + 1;

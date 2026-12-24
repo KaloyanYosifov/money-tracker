@@ -7,6 +7,7 @@ import {
   cashFlowSeries,
   categoryBudgets,
   categoryTotals,
+  incomeByName,
   periodTotals,
   transactionList,
   type CategoryBudget,
@@ -590,5 +591,51 @@ describe("performance with 50,000 transactions", () => {
     let rows: unknown[] = [];
     expect(timed(() => (rows = all(db, transactionList(october, {}, "date", "", today, page))))).toBeLessThan(50);
     expect(rows).toHaveLength(100);
+  });
+});
+
+describe("incomeByName", () => {
+  let db: TestDatabase;
+
+  function load(hide_future: boolean) {
+    db = createTestDatabase();
+    const income = { type: "income", account_id: "bank", category_id: "salary" };
+    loadFixture(db, {
+      user_settings: [{ ...userSettings, hide_future }],
+      accounts,
+      categories,
+      transactions: [
+        tx({ ...income, amount_minor: 1000, date: "2026-10-01", name: "Refund" }),
+        tx({ ...income, amount_minor: 5000, date: "2026-10-02", name: "Pay" }),
+        tx({ ...income, amount_minor: 500, date: "2026-10-03", name: "Refund" }),
+        tx({ ...income, amount_minor: 700, date: "2026-10-04", name: " " }),
+        tx({ ...income, amount_minor: 9000, date: "2026-10-25", name: "Later" }),
+        tx({ ...income, amount_minor: 8000, date: "2026-09-30", name: "Earlier" }),
+        tx({ type: "expense", amount_minor: 100, date: "2026-10-05", account_id: "bank", category_id: "food", name: "Lunch" }),
+        tx({ type: "transfer", amount_minor: 100, date: "2026-10-05", account_id: "bank", to_account_id: "wallet", name: "Move" }),
+      ],
+    });
+  }
+
+  function rows() {
+    const query = incomeByName(october, today);
+    return db.prepare(query.sql).all(query.parameters);
+  }
+
+  afterEach(() => db.close());
+
+  it("adds the incomes with one name and uses the category name without a name", () => {
+    load(false);
+    expect(rows()).toEqual([
+      { name: "Later", total: 9000 },
+      { name: "Pay", total: 5000 },
+      { name: "Refund", total: 1500 },
+      { name: "Salary", total: 700 },
+    ]);
+  });
+
+  it("leaves out rows after today with hide_future", () => {
+    load(true);
+    expect(rows()).not.toContainEqual({ name: "Later", total: 9000 });
   });
 });

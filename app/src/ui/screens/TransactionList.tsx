@@ -1,4 +1,4 @@
-import { useQuery } from "@powersync/react";
+import { usePowerSync, useQuery } from "@powersync/react";
 import { useIsFocused } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
@@ -29,9 +29,12 @@ import {
   type TransactionSort,
 } from "../../data/queries";
 import { formatAmount } from "../../domain/money";
-import type { Period } from "../../domain/period";
+import { recentMonths, today, type Period } from "../../domain/period";
+import { downloadJson } from "../../export/downloadJson";
+import { buildMonthExport, exportFileName } from "../../export/monthExport";
 import type { Transaction, UserSettings } from "../../generated/schema";
 import { useShortcuts } from "../../hooks/useShortcuts";
+import { Banner } from "../components/Banner";
 import { EmptyState } from "../components/EmptyState";
 import { isHovered } from "../components/interaction";
 import { PaperBar } from "../components/PaperBar";
@@ -73,7 +76,7 @@ interface MenuOption {
   selected: boolean;
 }
 
-type MenuKind = "account" | "filter" | "sort";
+type MenuKind = "account" | "export" | "filter" | "sort";
 
 /** The window position of the button that opened a menu (web). */
 interface MenuAnchor {
@@ -84,7 +87,14 @@ interface MenuAnchor {
 }
 
 const TYPE_LABELS: Record<Transaction["type"], string> = { expense: "Expense", income: "Income", transfer: "Transfer" };
+const EXPORT_MONTHS = 12;
 const SORT_LABELS: Record<TransactionSort, string> = { date: "Date", name: "Name", amount: "Amount" };
+
+function monthLabel(month: string, locale?: string): string {
+  const [year, number] = month.split("-").map(Number);
+  const format = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" });
+  return format.format(new Date(Date.UTC(year, number - 1, 1)));
+}
 
 function OptionMenu({
   title,
@@ -315,6 +325,7 @@ export function TransactionList({
 }: Props) {
   const scheme = useColorScheme();
   const { hiddenIds, pendingIds, requestDelete, undo } = useUndo();
+  const db = usePowerSync();
   const { data: settingsRows } = useQuery<UserSettings>("SELECT * FROM user_settings LIMIT 1");
   const settings = settingsRows[0];
   const { data: accounts } = useQuery<AccountOption>(
@@ -332,6 +343,8 @@ export function TransactionList({
   const accountButton = useRef<HostInstance>(null);
   const sortButton = useRef<HostInstance>(null);
   const filterButton = useRef<HostInstance>(null);
+  const exportButton = useRef<HostInstance>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [toastVisible, setToastVisible] = useState(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [toolbarHeight, setToolbarHeight] = useState(0);
@@ -415,6 +428,9 @@ export function TransactionList({
         ...accounts.map((a) => ({ value: a.id, label: a.name, selected: a.id === accountId })),
       ];
     }
+    if (kind === "export") {
+      return recentMonths(today(), EXPORT_MONTHS).map((month) => ({ value: month, label: monthLabel(month, locale), selected: false }));
+    }
     if (kind === "sort") {
       return (Object.keys(SORT_LABELS) as TransactionSort[]).map((value) => ({
         value,
@@ -434,15 +450,31 @@ export function TransactionList({
     return options;
   };
 
+  const exportMonth = async (month: string) => {
+    // The rows of a pending delete are still in the database, but the list hides them.
+    if (pendingIds.size > 0) {
+      setExportError("A delete is not finished. Try again in a few seconds.");
+      return;
+    }
+    setExportError(null);
+    try {
+      downloadJson(exportFileName(month), await buildMonthExport(db, month, today()));
+    } catch (error) {
+      console.error("month export failed", error);
+      setExportError("The export did not work. Try again.");
+    }
+  };
+
   const select = (kind: MenuKind, value: string) => {
     setMenu(null);
     if (kind === "account") setAccountId(value || null);
+    else if (kind === "export") void exportMonth(value);
     else if (kind === "sort") setSort(value as TransactionSort);
     else if (value === "category") setCategoryId(null);
     else setType((value || null) as Transaction["type"] | null);
   };
 
-  const menuTitles: Record<MenuKind, string> = { account: "Account", filter: "Filter", sort: "Sort" };
+  const menuTitles: Record<MenuKind, string> = { account: "Account", export: "Export month", filter: "Filter", sort: "Sort" };
   const web = layout === "web";
 
   // On the web the menu opens below its button. The phone shows a sheet.
@@ -497,7 +529,7 @@ export function TransactionList({
                 onPress={() => openMenu("filter", filterButton)}
                 theme={theme}
               />
-              <ExportButton theme={theme} />
+              <BarButton label="Export" anchorRef={exportButton} onPress={() => openMenu("export", exportButton)} theme={theme} />
             </View>
           </>
         ) : (
@@ -506,6 +538,8 @@ export function TransactionList({
           </Text>
         )}
       </PaperBar>
+
+      {exportError ? <Banner testID="export-failed" title="Export failed" text={exportError} theme={theme} /> : null}
 
       <View style={[styles.totals, { borderBottomColor: theme.line }]}>
         <Text
@@ -598,23 +632,6 @@ export function TransactionList({
   );
 }
 
-/** Export is a later sub-project. The button shows, disabled, with a "Coming soon" tooltip on hover. */
-function ExportButton({ theme }: { theme: ThemeColors }) {
-  const [hover, setHover] = useState(false);
-  return (
-    <View testID="export" onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Export" accessibilityHint="Coming soon" disabled>
-        <Text allowFontScaling style={[styles.barAction, styles.barButton, styles.disabled, { color: theme.accent }]}>
-          Export
-        </Text>
-      </Pressable>
-      {hover ? (
-        <Text style={[styles.tooltip, { backgroundColor: theme.ink, color: theme.paper }]}>Coming soon</Text>
-      ) : null}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
@@ -667,18 +684,6 @@ const styles = StyleSheet.create({
   barActionActive: {
     fontWeight: "600",
     maxWidth: 160,
-  },
-  disabled: {
-    opacity: 0.45,
-  },
-  tooltip: {
-    position: "absolute",
-    top: 22,
-    right: 0,
-    fontSize: 11,
-    paddingVertical: 3,
-    paddingHorizontal: 6,
-    borderRadius: 3,
   },
   search: {
     height: 32,

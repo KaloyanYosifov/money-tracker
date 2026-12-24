@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useQuery } from "@powersync/react";
 
 import type { Instrument, InstrumentPrice, Swap, Trade as TradeRecord } from "../generated/schema";
-import { SCALE, mul, toFixed } from "../domain/decimal";
+import { SCALE, div, mul, toFixed } from "../domain/decimal";
 import { today as localToday } from "../domain/period";
 import { holding, rateOn, sortTrades, swapLegs, toApp, valueSeries, type Close, type Trade } from "../domain/portfolio";
 import type { SqlRunner } from "./mutations";
@@ -237,6 +237,38 @@ async function loadRows(db: SqlRunner, today: string): Promise<PortfolioRows> {
 
 export async function loadPortfolio(db: SqlRunner, appCurrency: string, today: string): Promise<Portfolio> {
   return buildPortfolio(await loadRows(db, today), appCurrency, today);
+}
+
+export interface PortfolioAt {
+  holdings: PortfolioHolding[];
+  /** Stocks and ETFs that were traded on or before the date and have no open quantity. */
+  soldSymbols: string[];
+  /** App currency units for one dollar, as a fixed value of decimal.ts. */
+  usdRate: { value: bigint; date: string } | null;
+  /** The date of the rate that converts each quote currency. */
+  rateDates: Map<string, string>;
+}
+
+/** The portfolio at the end of a date, without later trades, swaps and closes. */
+export async function loadPortfolioAt(db: SqlRunner, appCurrency: string, date: string): Promise<PortfolioAt> {
+  const all = await loadRows(db, date);
+  const rows = {
+    ...all,
+    trades: all.trades.filter((t) => t.date <= date),
+    swaps: all.swaps.filter((s) => s.date <= date),
+  };
+  const { holdings } = buildPortfolio(rows, appCurrency, date);
+  const held = new Set(holdings.map((h) => h.instrumentId));
+  const soldSymbols = rows.instruments
+    .filter((i) => (i.kind === "stock" || i.kind === "etf") && !held.has(i.id) && tradesOf(rows, i.id).length > 0)
+    .map((i) => i.symbol)
+    .sort();
+  const lastRate = (quote: string) => closesOf(rows, fxPair(rows.instruments, quote, appCurrency)?.id).at(-1);
+  const rateDates = new Map(holdings.map((h) => [h.quoteCurrency, lastRate(h.quoteCurrency)?.date ?? date]));
+  const usd = lastRate("USD");
+  const rate = usd ? fixed(usd.close) : 0n;
+  const usdRate = usd && rate !== 0n ? { value: div(SCALE, rate), date: usd.date } : null;
+  return { holdings, soldSymbols, usdRate, rateDates };
 }
 
 export async function instrumentDetail(

@@ -1,4 +1,4 @@
-import { periodFor, periodLabel, shiftPeriod, today, type PeriodSettings } from "./period";
+import { calendarMonth, periodFor, periodLabel, recentMonths, shiftPeriod, today, type PeriodSettings } from "./period";
 
 const settings: PeriodSettings = { week_start_day: 1, month_start_day: 1, year_start_month: 1 };
 
@@ -143,5 +143,15 @@ describe("today", () => {
     const d = new Date();
     const expected = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     expect(today()).toBe(expected);
+  });
+});
+
+describe("calendar months", () => {
+  it("gives the first and the last day of a month", () => {
+    expect(calendarMonth("2028-02")).toEqual({ start: "2028-02-01", end: "2028-02-29" });
+  });
+
+  it("lists the month of a date and the months before it", () => {
+    expect(recentMonths("2026-01-15", 3)).toEqual(["2026-01", "2025-12", "2025-11"]);
   });
 });
