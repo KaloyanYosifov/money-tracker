@@ -40,6 +40,7 @@ export function TabletSplit({ period, onOpen, onAdd, onShift }: Props) {
           initialAccountId={filter?.accountId ?? null}
           initialCategoryId={filter?.categoryId ?? null}
           onOpen={onOpen}
+          onAdd={() => onAdd("expense")}
           onShift={onShift}
         />
       </View>

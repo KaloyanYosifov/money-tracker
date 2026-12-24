@@ -8,6 +8,7 @@ import { fromFixed, toFixed } from "../../domain/decimal";
 import { decimalSeparator } from "../../domain/money";
 import { today as localToday } from "../../domain/period";
 import { LineChart } from "../charts/LineChart";
+import { Badge } from "../components/Badge";
 import { isHovered } from "../components/interaction";
 import { SegmentedControl } from "../components/SegmentedControl";
 import { useBottomInset } from "../nav/bottomInset";
@@ -125,11 +126,9 @@ export function InstrumentDetailScreen({ id, locale, onBack, onAddTrade, onOpenT
             <Text allowFontScaling accessibilityRole="header" style={[styles.title, { color: theme.ink }]}>
               {instrument.name}
             </Text>
-            <Text allowFontScaling style={[styles.badge, { color: theme.accent, borderColor: theme.accent }]}>
-              {quote}
-            </Text>
+            <Badge label={quote} theme={theme} />
           </View>
-          <Text allowFontScaling style={[styles.sub, { color: holding.failed ? theme.listRed : theme.accent }]}>
+          <Text allowFontScaling style={[styles.sub, { color: note ? theme.warning : theme.accent }]}>
             {sub}
           </Text>
         </View>
@@ -401,15 +400,6 @@ const styles = StyleSheet.create({
   title: {
     flexShrink: 1,
     fontSize: 20,
-  },
-  badge: {
-    fontSize: 11,
-    fontWeight: "600",
-    letterSpacing: 0.5,
-    borderWidth: 1,
-    borderRadius: 4,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
   },
   sub: {
     fontSize: 12,

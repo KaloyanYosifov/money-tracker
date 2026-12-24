@@ -1,16 +1,17 @@
 import { useQuery } from "@powersync/react";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { StyleSheet, Text, TextInput, View } from "react-native";
 
 import { usePlan } from "../../data/plan";
 import { buildPlan, checkTrade, worseBreaches, type PlanBreach, type PlanInput, type Side } from "../../domain/plan";
 import { useShortcuts } from "../../hooks/useShortcuts";
-import { isHovered } from "../components/interaction";
+import { FormField } from "../components/FormField";
+import { FormSheet } from "../components/FormSheet";
 import { SegmentedControl } from "../components/SegmentedControl";
 import { SelectField } from "../components/SelectField";
-import { useBottomInset } from "../nav/bottomInset";
-import { FormField, formStyles, keyboardAppearance, useScreenSettings } from "./manage";
-import { amountOf, GroupRows, Note, pct2Text, ruleText, Section } from "./Plan";
+import { SheetBox } from "../components/Sheet";
+import { FormNote, formStyles, keyboardAppearance, useScreenSettings } from "./manage";
+import { amountOf, GroupRows, pct2Text, ruleText } from "./Plan";
 
 const SIDES: readonly { value: Side; label: string }[] = [
   { value: "buy", label: "Buy" },
@@ -43,7 +44,6 @@ export function TradeCheck({ onClose }: Props) {
   const [side, setSide] = useState<Side>("buy");
   const [amount, setAmount] = useState("");
   const [sheetOpen, setSheetOpen] = useState(false);
-  const bottomInset = useBottomInset();
   const currency = settings?.currency_code ?? "EUR";
 
   const amountApp = amountOf(amount);
@@ -69,7 +69,7 @@ export function TradeCheck({ onClose }: Props) {
   }
 
   function result() {
-    if (!trade || !plan || !input) return <Note text="Pick an asset and enter an amount." theme={theme} />;
+    if (!trade || !plan || !input) return <FormNote text="Pick an asset and enter an amount." theme={theme} />;
     const reason = checkTrade(input, { instrument_id: trade.instrument_id, side: trade.side, amount_app: trade.amount_app });
     if (reason === "unknown_value") return verdict("The price of this asset is unknown.", theme.listRed);
     if ("error" in plan) {
@@ -85,37 +85,22 @@ export function TradeCheck({ onClose }: Props) {
     return (
       <>
         {worse.map((b) => verdict(breachText(b, input, symbols), theme.listRed, `${b.rule_id}-${b.subject}`))}
-        {bandGroup && verdict(`${bandGroup.name} moves further outside its band.`, theme.listRed)}
+        {bandGroup && verdict(`${bandGroup.name} moves further outside its band.`, theme.warning)}
         {reason === "ok" && verdict("This trade obeys your rules.", theme.listGreen)}
-        <Section title="Groups after the trade" theme={theme} />
-        <GroupRows plan={plan} groups={groups} theme={theme} />
+        <SheetBox title="Groups after the trade" theme={theme}>
+          <GroupRows plan={plan} groups={groups} theme={theme} />
+        </SheetBox>
       </>
     );
   }
 
   return (
-    <View style={[formStyles.screen, { backgroundColor: theme.paper }]}>
-      <View style={[styles.header, { backgroundColor: theme.paper, borderBottomColor: theme.line }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close"
-          onPress={onClose}
-          hitSlop={8}
-          style={(state) => [styles.close, (isHovered(state) || state.pressed) && { backgroundColor: theme.hover }]}
-        >
-          <Text allowFontScaling style={[styles.closeText, { color: theme.ink }]}>
-            ✕
-          </Text>
-        </Pressable>
-        <Text allowFontScaling accessibilityRole="header" style={[styles.title, { color: theme.ink }]}>
-          Check a trade
-        </Text>
+    <FormSheet title="Check a trade" onClose={onClose} theme={theme}>
+      <View style={formStyles.typeBar}>
+        <SegmentedControl options={SIDES} value={side} onChange={setSide} theme={theme} />
       </View>
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[formStyles.content, { paddingBottom: formStyles.content.paddingBottom + bottomInset }]}
-      >
-        <FormField label="Asset" theme={theme}>
+      <SheetBox theme={theme}>
+        <FormField label="Asset" icon="chart" theme={theme}>
           <SelectField
             label="Asset"
             testID="check-asset"
@@ -128,10 +113,7 @@ export function TradeCheck({ onClose }: Props) {
             theme={theme}
           />
         </FormField>
-        <View style={styles.side}>
-          <SegmentedControl options={SIDES} value={side} onChange={setSide} theme={theme} />
-        </View>
-        <FormField label={`Amount (${currency})`} theme={theme}>
+        <FormField label={`Amount (${currency})`} icon="amount" theme={theme}>
           <TextInput
             accessibilityLabel={`Amount (${currency})`}
             allowFontScaling
@@ -145,42 +127,17 @@ export function TradeCheck({ onClose }: Props) {
             style={[formStyles.input, { color: theme.ink }]}
           />
         </FormField>
-        {result()}
-      </ScrollView>
-    </View>
+      </SheetBox>
+      {result()}
+    </FormSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    minHeight: 58,
-    paddingHorizontal: 14,
-    borderBottomWidth: 1,
-  },
-  close: {
-    minWidth: 44,
-    minHeight: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 22,
-  },
-  closeText: {
-    fontSize: 20,
-  },
-  title: {
-    flex: 1,
-    fontSize: 20,
-  },
-  side: {
-    padding: 12,
-  },
   verdict: {
     fontSize: 15,
     lineHeight: 21,
-    paddingHorizontal: 14,
-    paddingTop: 12,
+    paddingHorizontal: 24,
+    paddingBottom: 12,
   },
 });

@@ -32,12 +32,14 @@ import { formatAmount } from "../../domain/money";
 import type { Period } from "../../domain/period";
 import type { Transaction, UserSettings } from "../../generated/schema";
 import { useShortcuts } from "../../hooks/useShortcuts";
+import { EmptyState } from "../components/EmptyState";
 import { isHovered } from "../components/interaction";
 import { PaperBar } from "../components/PaperBar";
+import { Sheet, SheetBox } from "../components/Sheet";
 import { TransactionRow } from "../components/TransactionRow";
 import { UndoToast } from "../components/UndoToast";
 import { useCloseWithOverlays } from "../overlays";
-import { colors, resolveTheme, type ThemeColors } from "../theme";
+import { colors, PANEL_SHADOW, resolveTheme, type ThemeColors } from "../theme";
 
 type Layout = "web" | "phone";
 
@@ -50,6 +52,8 @@ type Props = {
   initialCategoryId?: string | null;
   /** Opens the transaction form. */
   onOpen: (id: string) => void;
+  /** Opens an empty expense form. */
+  onAdd: () => void;
   /** Moves to the previous (-1) or the next (+1) period. */
   onShift: (step: number) => void;
 };
@@ -85,6 +89,7 @@ const SORT_LABELS: Record<TransactionSort, string> = { date: "Date", name: "Name
 function OptionMenu({
   title,
   options,
+  popover,
   anchor,
   onSelect,
   onClose,
@@ -92,7 +97,9 @@ function OptionMenu({
 }: {
   title: string;
   options: MenuOption[];
-  /** Without an anchor the menu shows in the middle of the screen. */
+  /** Web: a menu below the anchor. Otherwise the menu is a sheet. */
+  popover: boolean;
+  /** The button that the menu opens below. Null until it is measured. */
   anchor: MenuAnchor | null;
   onSelect: (value: string) => void;
   onClose: () => void;
@@ -110,28 +117,38 @@ function OptionMenu({
           : { left: Math.max(8, anchor.x) }),
       }
     : null;
+  const rows = options.map((option) => (
+    <Pressable
+      key={option.value}
+      accessibilityRole="menuitem"
+      accessibilityLabel={option.label}
+      accessibilityState={{ selected: option.selected }} aria-selected={option.selected}
+      onPress={() => onSelect(option.value)}
+      style={(state) => [
+        styles.menuItem,
+        { borderBottomColor: theme.line },
+        (isHovered(state) || state.pressed) && { backgroundColor: theme.fill },
+      ]}
+    >
+      <Text allowFontScaling style={[styles.menuText, { color: theme.ink }]}>
+        {option.label}
+      </Text>
+      {option.selected ? <Text style={[styles.menuText, { color: theme.accent }]}>✓</Text> : null}
+    </Pressable>
+  ));
+
+  if (!popover) {
+    return (
+      <Sheet visible title={title} onClose={onClose} theme={theme}>
+        <SheetBox theme={theme}>{rows}</SheetBox>
+      </Sheet>
+    );
+  }
   return (
     <Modal transparent visible animationType="fade" onRequestClose={onClose}>
       <Pressable accessibilityLabel="Close menu" style={styles.backdrop} onPress={onClose}>
-        <View accessibilityRole="menu" style={[styles.menu, position, { backgroundColor: theme.row, borderColor: theme.line }]}>
-          <Text allowFontScaling style={[styles.menuTitle, { color: theme.accent }]}>
-            {title}
-          </Text>
-          {options.map((option) => (
-            <Pressable
-              key={option.value}
-              accessibilityRole="menuitem"
-              accessibilityLabel={option.label}
-              accessibilityState={{ selected: option.selected }} aria-selected={option.selected}
-              onPress={() => onSelect(option.value)}
-              style={[styles.menuItem, { borderTopColor: theme.line }]}
-            >
-              <Text allowFontScaling style={[styles.menuText, { color: theme.ink }]}>
-                {option.label}
-              </Text>
-              {option.selected ? <Text style={[styles.menuText, { color: theme.accent }]}>✓</Text> : null}
-            </Pressable>
-          ))}
+        <View accessibilityRole="menu" style={[styles.menu, position ?? styles.menuWithoutPlace, { backgroundColor: theme.raised, borderColor: theme.line }]}>
+          <View style={styles.menuRows}>{rows}</View>
         </View>
       </Pressable>
     </Modal>
@@ -293,6 +310,7 @@ export function TransactionList({
   initialAccountId = null,
   initialCategoryId = null,
   onOpen,
+  onAdd,
   onShift,
 }: Props) {
   const scheme = useColorScheme();
@@ -427,11 +445,11 @@ export function TransactionList({
   const menuTitles: Record<MenuKind, string> = { account: "Account", filter: "Filter", sort: "Sort" };
   const web = layout === "web";
 
-  // On the web the menu opens below its button. The phone keeps the menu in the middle.
+  // On the web the menu opens below its button. The phone shows a sheet.
   const openMenu = (kind: MenuKind, button: RefObject<HostInstance | null>) => {
     setMenuAnchor(null);
     setMenu(kind);
-    if (web) button.current?.measureInWindow((x, y, width, height) => setMenuAnchor({ x, y, width, height }));
+    button.current?.measureInWindow((x, y, width, height) => setMenuAnchor({ x, y, width, height }));
   };
 
   return (
@@ -514,9 +532,13 @@ export function TransactionList({
         initialNumToRender={20}
         ListEmptyComponent={
           rowsLoading ? undefined : (
-            <Text allowFontScaling style={[styles.empty, { color: theme.ink }]}>
-              No transactions in this period
-            </Text>
+            <EmptyState
+              title="No transactions in this period"
+              text={listHasCarryOver && accountId === null ? "Add an expense or an income to start." : "Change the filter or the search to see more."}
+              actionLabel={listHasCarryOver && accountId === null ? "+ Expense" : undefined}
+              onAction={onAdd}
+              theme={theme}
+            />
           )
         }
         renderItem={({ item }) => (
@@ -565,6 +587,7 @@ export function TransactionList({
         <OptionMenu
           title={menuTitles[menu]}
           options={menuOptions(menu)}
+          popover={web}
           anchor={menuAnchor}
           onSelect={(value) => select(menu, value)}
           onClose={() => setMenu(null)}
@@ -696,11 +719,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "600",
   },
-  empty: {
-    textAlign: "center",
-    fontSize: 15,
-    marginTop: 40,
-  },
   toolbar: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -716,29 +734,30 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "rgba(0, 0, 0, 0.3)",
   },
   menu: {
     minWidth: 220,
     borderWidth: 1,
-    borderRadius: 6,
-    paddingTop: 10,
+    borderRadius: 14,
+    overflow: "hidden",
+    ...PANEL_SHADOW,
   },
-  menuTitle: {
-    fontSize: 13,
-    paddingHorizontal: 14,
-    paddingBottom: 8,
+  menuWithoutPlace: {
+    opacity: 0,
+  },
+  // The menu clips the line below the last row.
+  menuRows: {
+    marginBottom: -1,
   },
   menuItem: {
     flexDirection: "row",
+    alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: 10,
+    minHeight: 44,
     paddingHorizontal: 14,
-    borderTopWidth: 1,
+    borderBottomWidth: 1,
   },
   menuText: {
-    fontSize: 16,
+    fontSize: 15,
   },
 });

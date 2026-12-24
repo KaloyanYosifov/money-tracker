@@ -17,7 +17,7 @@ export default function TransactionScreen() {
   };
 
   return (
-    <DeskScreen>
+    <DeskScreen form>
       <TransactionForm
         key={`${id}:${initialType}`}
         id={id === "new" ? null : id}

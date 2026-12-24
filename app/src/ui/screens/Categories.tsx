@@ -1,6 +1,6 @@
 import { usePowerSync, useQuery } from "@powersync/react";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { archiveCategory, deleteCategory, restoreCategory, saveCategory, saveCategoryBudget } from "../../data/mutations";
 import { deleteSyncProblem, problemRecord, useSyncProblem } from "../../data/syncProblems";
@@ -8,18 +8,18 @@ import { amountInputText, parseAmount } from "../../domain/money";
 import { validateCategory } from "../../domain/validation";
 import type { Category, UserSettings } from "../../generated/schema";
 import { useShortcuts } from "../../hooks/useShortcuts";
+import { Button } from "../components/Button";
+import { FormField } from "../components/FormField";
+import { FormSheet } from "../components/FormSheet";
 import { isHovered } from "../components/interaction";
 import { PaperBar } from "../components/PaperBar";
 import { SegmentedControl } from "../components/SegmentedControl";
+import { SheetBox } from "../components/Sheet";
 import { CategoryIcon, categoryIconKeys, categoryIcons, type CategoryIconKey } from "../icons/categoryIcons";
-import { useBottomInset } from "../nav/bottomInset";
 import type { ThemeColors } from "../theme";
 import {
   ColorPalette,
   defaultPlatform,
-  FormAction,
-  FormField,
-  FormHeader,
   FormNote,
   formStyles,
   keyboardAppearance,
@@ -108,14 +108,13 @@ type FormProps = {
   /** null opens an empty form. */
   id: string | null;
   initialType?: CategoryType;
-  platform?: ScreenPlatform;
   /** A sync problem of this record: the form shows the rejected data, and a save removes the problem. */
   problemId?: string;
   onClose: () => void;
 };
 
 /** The form for a new or an existing category. */
-export function CategoryForm({ id, initialType = "expense", platform, problemId, onClose }: FormProps) {
+export function CategoryForm({ id, initialType = "expense", problemId, onClose }: FormProps) {
   const { settings, theme } = useScreenSettings();
   const category = useQuery<Category>("SELECT * FROM categories WHERE id = ?", [id ?? ""]);
   const usage = useQuery<{ used: number }>(
@@ -147,7 +146,6 @@ export function CategoryForm({ id, initialType = "expense", platform, problemId,
       storedBudget={budget.data[0]?.amount_minor ?? null}
       currency={settings.currency_code}
       timePeriod={settings.time_period}
-      platform={platform ?? defaultPlatform()}
       theme={theme}
       problemId={problemId}
       onClose={onClose}
@@ -163,7 +161,6 @@ function CategoryFormBody({
   storedBudget,
   currency,
   timePeriod,
-  platform,
   theme,
   problemId,
   onClose,
@@ -175,12 +172,10 @@ function CategoryFormBody({
   storedBudget: number | null;
   currency: string;
   timePeriod: UserSettings["time_period"];
-  platform: ScreenPlatform;
   theme: ThemeColors;
   problemId?: string;
   onClose: () => void;
 }) {
-  const bottomInset = useBottomInset();
   const db = usePowerSync();
   const [type, setType] = useState<CategoryType>(existing?.type ?? initialType);
   const [name, setName] = useState(existing?.name ?? "");
@@ -249,35 +244,62 @@ function CategoryFormBody({
   });
 
   return (
-    <View style={[formStyles.screen, { backgroundColor: theme.paper }]}>
-      <FormHeader
-        title={existing ? "Edit Category" : "New Category"}
-        platform={platform}
-        canSave={canSave}
-        onCancel={onClose}
-        onSave={() => void save()}
-        theme={theme}
-      />
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        // iOS: the keyboard would cover the lower fields. The insets let them scroll above it.
-        automaticallyAdjustKeyboardInsets
-        contentContainerStyle={[formStyles.content, { paddingBottom: formStyles.content.paddingBottom + bottomInset }]}
-      >
-        {failed ? (
-          <Text allowFontScaling accessibilityRole="alert" style={[formStyles.error, { color: theme.listRed }]}>
-            Could not save. Try again.
-          </Text>
-        ) : null}
-        {/* Existing transactions must keep a category of their own type. */}
-        {used ? null : (
-          <View style={formStyles.typeBar}>
-            <SegmentedControl options={TYPES} value={type} onChange={setType} theme={theme} />
-          </View>
-        )}
+    <FormSheet
+      title={existing ? "Edit Category" : "New Category"}
+      onClose={onClose}
+      onSave={() => void save()}
+      canSave={canSave}
+      error={failed ? "Could not save. Try again." : null}
+      actions={
+        <>
+          {existing?.archived_at ? (
+            <Button
+              label="Restore"
+              variant="text"
+              onPress={() =>
+                void run(async () => {
+                  await restoreCategory(db, existing.id);
+                  return true;
+                })
+              }
+              theme={theme}
+            />
+          ) : null}
+          {existing && !existing.archived_at ? (
+            <Button
+              label="Archive"
+              variant="text"
+              onPress={() =>
+                void run(async () => {
+                  await archiveCategory(db, existing.id);
+                  return true;
+                })
+              }
+              theme={theme}
+            />
+          ) : null}
+          {existing && !used ? (
+            <Button
+              label="Delete"
+              variant="dangerText"
+              onPress={() => void run(async () => (await deleteCategory(db, existing.id)).ok)}
+              theme={theme}
+            />
+          ) : null}
+        </>
+      }
+      theme={theme}
+    >
+      {/* Existing transactions must keep a category of their own type. */}
+      {used ? null : (
+        <View style={formStyles.typeBar}>
+          <SegmentedControl options={TYPES} value={type} onChange={setType} theme={theme} />
+        </View>
+      )}
+      <SheetBox theme={theme}>
         <FormField
           label="Name"
+          icon="text"
           error={
             nameSaveError ??
             (nameTouched && nameError ? (nameError.code === "too_long" ? "Too long" : "Required") : undefined)
@@ -298,7 +320,7 @@ function CategoryFormBody({
             style={[formStyles.input, { color: theme.ink }]}
           />
         </FormField>
-        <FormField label="Icon" theme={theme}>
+        <FormField label="Icon" stacked theme={theme}>
           <View accessibilityRole="radiogroup" accessibilityLabel="Icon" style={styles.icons}>
             {categoryIconKeys.map((key) => {
               const selected = key === icon;
@@ -309,28 +331,30 @@ function CategoryFormBody({
                   accessibilityLabel={categoryIcons[key].label}
                   accessibilityState={{ checked: selected }} aria-checked={selected}
                   onPress={() => setIcon(key)}
-                  style={[styles.iconCell, selected && { backgroundColor: theme.row, borderColor: theme.accent }]}
+                  style={[styles.iconCell, selected && { backgroundColor: theme.fill, borderColor: theme.accent }]}
                 >
                   <CategoryIcon
                     icon={key}
                     variant={iconStyle}
                     color={theme.ink}
-                    background={selected ? theme.row : theme.paper}
+                    background={theme.row}
                   />
                 </Pressable>
               );
             })}
           </View>
         </FormField>
-        <FormField label="Colour" theme={theme}>
+        <FormField label="Colour" stacked theme={theme}>
           <ColorPalette value={color} onChange={setColor} theme={theme} />
         </FormField>
         {type === "expense" ? (
           <>
-            <FormField label={`${periodTitle} budget`} error={budgetInvalid ? "Invalid amount" : undefined} theme={theme}>
+            <FormField label={`${periodTitle} budget`} icon="amount" error={budgetInvalid ? "Invalid amount" : undefined} theme={theme}>
               <TextInput
                 allowFontScaling
                 accessibilityLabel={`${periodTitle} budget`}
+                placeholder="None"
+                placeholderTextColor={theme.accent}
                 keyboardType="decimal-pad"
                 keyboardAppearance={keyboardAppearance(theme)}
                 value={budgetText}
@@ -338,43 +362,14 @@ function CategoryFormBody({
                 style={[formStyles.input, { color: theme.ink }]}
               />
             </FormField>
-            <FormNote text="Empty means no budget. The period is the Time Period from Settings." theme={theme} />
           </>
         ) : null}
-        {existing && existing.archived_at ? (
-          <FormAction
-            label="Restore"
-            color={theme.accent}
-            onPress={() =>
-              void run(async () => {
-                await restoreCategory(db, existing.id);
-                return true;
-              })
-            }
-          />
-        ) : null}
-        {existing && !existing.archived_at ? (
-          <FormAction
-            label="Archive"
-            color={theme.accent}
-            onPress={() =>
-              void run(async () => {
-                await archiveCategory(db, existing.id);
-                return true;
-              })
-            }
-          />
-        ) : null}
-        {existing && !used ? (
-          <FormAction
-            label="Delete"
-            color={theme.listRed}
-            onPress={() => void run(async () => (await deleteCategory(db, existing.id)).ok)}
-          />
-        ) : null}
-        {existing && used ? <FormNote text="Used by transactions: archive it instead of deleting." theme={theme} /> : null}
-      </ScrollView>
-    </View>
+      </SheetBox>
+      {type === "expense" ? (
+        <FormNote text="Empty means no budget. The period is the Time Period from Settings." theme={theme} />
+      ) : null}
+      {existing && used ? <FormNote text="Used by transactions: archive it instead of deleting." theme={theme} /> : null}
+    </FormSheet>
   );
 }
 

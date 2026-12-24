@@ -1,9 +1,10 @@
 import { useQuery } from "@powersync/react";
 import * as LocalAuthentication from "expo-local-authentication";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
+import { AppState, StyleSheet, Text, View } from "react-native";
 
 import { APP_LOCK_PREF, LOCK_AFTER_PREF } from "../hooks/useDevicePrefs";
+import { Button } from "../ui/components/Button";
 import { defaultPlatform, useScreenSettings, type ScreenPlatform } from "../ui/screens/manage";
 
 const CoveredContext = createContext(false);
@@ -164,17 +165,7 @@ function LockScreen({ showUnlock, onUnlock }: { showUnlock: boolean; onUnlock: (
         Money Tracker
       </Text>
       {showUnlock ? (
-        <Pressable
-          testID="unlock"
-          accessibilityRole="button"
-          accessibilityLabel="Unlock"
-          onPress={onUnlock}
-          style={[styles.button, { borderColor: theme.accent }]}
-        >
-          <Text allowFontScaling style={[styles.buttonText, { color: theme.accent }]}>
-            Unlock
-          </Text>
-        </Pressable>
+        <Button testID="unlock" label="Unlock" onPress={onUnlock} theme={theme} />
       ) : null}
     </View>
   );
@@ -191,19 +182,6 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontWeight: "600",
-  },
-  button: {
-    minHeight: 44,
-    minWidth: 160,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderRadius: 22,
-    paddingHorizontal: 24,
-  },
-  buttonText: {
-    fontSize: 17,
     fontWeight: "600",
   },
 });

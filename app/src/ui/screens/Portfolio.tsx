@@ -7,6 +7,7 @@ import { fromFixed, toMinor } from "../../domain/decimal";
 import { formatAmount, minorUnits, withPlus } from "../../domain/money";
 import { today as localToday } from "../../domain/period";
 import { LineChart } from "../charts/LineChart";
+import { EmptyState } from "../components/EmptyState";
 import { isHovered } from "../components/interaction";
 import { PaperBar } from "../components/PaperBar";
 import { SegmentedControl } from "../components/SegmentedControl";
@@ -130,22 +131,13 @@ export function PortfolioScreen({ locale, onOpen, onAdd, onPlan }: Props) {
   if (data.holdings.length === 0) {
     return (
       <View style={[styles.screen, styles.empty, { backgroundColor: theme.row }]}>
-        <Text allowFontScaling style={[styles.emptyTitle, { color: theme.ink }]}>
-          No assets yet
-        </Text>
-        <Text allowFontScaling style={[styles.emptyText, { color: theme.accent }]}>
-          Add a stock, an ETF or a coin. Then enter your trades, and the app tracks the price every hour.
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Add asset"
-          onPress={onAdd}
-          style={(state) => [styles.primary, { backgroundColor: theme.accent, opacity: state.pressed ? 0.75 : isHovered(state) ? 0.9 : 1 }]}
-        >
-          <Text allowFontScaling style={[styles.primaryText, { color: theme.paper }]}>
-            Add asset
-          </Text>
-        </Pressable>
+        <EmptyState
+          title="No assets yet"
+          text="Add a stock, an ETF or a coin. Then enter your trades, and the app tracks the price every hour."
+          actionLabel="Add asset"
+          onAction={onAdd}
+          theme={theme}
+        />
       </View>
     );
   }
@@ -315,7 +307,7 @@ function HoldingRow({
           {sub}
         </Text>
         {note ? (
-          <Text allowFontScaling style={[styles.rowSub, styles.note, { color: theme.listRed }]}>
+          <Text allowFontScaling style={[styles.rowSub, styles.note, { color: theme.warning }]}>
             {note}
           </Text>
         ) : null}
@@ -449,30 +441,6 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   empty: {
-    alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 32,
-    gap: 12,
-  },
-  emptyTitle: {
-    fontSize: 20,
-    fontWeight: "600",
-  },
-  emptyText: {
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: "center",
-  },
-  primary: {
-    marginTop: 8,
-    minHeight: 44,
-    justifyContent: "center",
-    paddingHorizontal: 26,
-    borderRadius: 4,
-  },
-  primaryText: {
-    fontSize: 16,
-    fontWeight: "600",
-    letterSpacing: 1,
   },
 });

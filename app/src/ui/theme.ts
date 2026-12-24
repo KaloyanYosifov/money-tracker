@@ -11,9 +11,15 @@ export type ThemeColors = {
   accent: string;
   paper: string;
   row: string;
+  /** Background of a sheet or a dialog. */
+  raised: string;
   line: string;
   /** Background of a row or button under the mouse pointer (web). */
   hover: string;
+  /** Quiet tint for chips, icon tiles and round buttons in a sheet. */
+  fill: string;
+  /** Band of a group header. */
+  groupHeader: string;
   carryOver: string;
   chalkBackground: string;
   chalkGreen: string;
@@ -21,6 +27,8 @@ export type ThemeColors = {
   chalkBlue: string;
   listGreen: string;
   listRed: string;
+  /** An old price or a value outside its band. Red is for losses and errors. */
+  warning: string;
   transferButton: string;
   settingsBlue: string;
   /** Row chevrons and the "off" track of a switch. */
@@ -38,8 +46,11 @@ export const colors: Record<ThemeName, ThemeColors> = {
     accent: "#8a5a44",
     paper: "#f1ece2",
     row: "#f6f2ea",
+    raised: "#fbf8f2",
     line: "#e2d9c8",
     hover: "#ece4d6",
+    fill: "#8a5a4421",
+    groupHeader: "rgba(0, 0, 0, 0.08)",
     carryOver: "#f6dfc6",
     chalkBackground: "#2a2a2a",
     chalkGreen: "#8ee08f",
@@ -47,6 +58,7 @@ export const colors: Record<ThemeName, ThemeColors> = {
     chalkBlue: "#83defa",
     listGreen: "#3b9d3b",
     listRed: "#c62f2f",
+    warning: "#9a5b00",
     transferButton: "#36c94a",
     settingsBlue: "#1d4f9a",
     control: "#e2d9c8",
@@ -58,8 +70,11 @@ export const colors: Record<ThemeName, ThemeColors> = {
     accent: "#c08a6e",
     paper: "#23201c",
     row: "#2c2824",
+    raised: "#36302a",
     line: "#3d3730",
     hover: "#36302a",
+    fill: "#c08a6e21",
+    groupHeader: "rgba(255, 255, 255, 0.06)",
     carryOver: "#4a3626",
     chalkBackground: "#1c1c1c",
     chalkGreen: "#7fd180",
@@ -67,6 +82,7 @@ export const colors: Record<ThemeName, ThemeColors> = {
     chalkBlue: "#76cbe6",
     listGreen: "#5cc25c",
     listRed: "#ef6461",
+    warning: "#e0a050",
     transferButton: "#2ea83f",
     settingsBlue: "#7fa8e8",
     // The line colour is almost the row colour in the dark theme, so chevrons and switch tracks use the palette grey.
@@ -74,6 +90,16 @@ export const colors: Record<ThemeName, ThemeColors> = {
     icon: "#e8dccb",
   },
 };
+
+/** Dims the page below a sheet or a dialog. */
+export const OVERLAY = "rgba(43, 26, 16, 0.35)";
+
+export const PANEL_SHADOW = {
+  shadowColor: "#3c2314",
+  shadowOpacity: 0.35,
+  shadowRadius: 30,
+  shadowOffset: { width: 0, height: 10 },
+} as const;
 
 /** The paper texture is light. In the dark theme a layer of the dark paper colour covers most of it. */
 export function paperTint(theme: ThemeColors): string | undefined {

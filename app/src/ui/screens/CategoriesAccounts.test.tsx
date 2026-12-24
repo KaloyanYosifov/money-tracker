@@ -98,13 +98,6 @@ function sortOrders(table: string, ids: string[]) {
   return ids.map((id) => row(table, id)?.sort_order);
 }
 
-// The automaticallyAdjustKeyboardInsets prop of the ScrollView around a field.
-function keyboardInsets(field: { props: Record<string, unknown>; parent: unknown }): unknown {
-  let node: typeof field | null = field;
-  while (node && node.props.automaticallyAdjustKeyboardInsets === undefined) node = node.parent as typeof field | null;
-  return node?.props.automaticallyAdjustKeyboardInsets;
-}
-
 function listTitles() {
   return within(screen.getByTestId("active-list"))
     .getAllByRole("button")
@@ -187,7 +180,7 @@ describe("CategoriesScreen", () => {
 describe("CategoryForm", () => {
   it("creates a category with a name, an icon, a colour and a type", async () => {
     const onClose = jest.fn();
-    await render(<CategoryForm id={null} initialType="expense" platform="ios" onClose={onClose} />);
+    await render(<CategoryForm id={null} initialType="expense" onClose={onClose} />);
 
     expect(screen.getByText("New Category")).toBeTruthy();
     expect(within(screen.getByLabelText("Colour")).getAllByRole("radio")).toHaveLength(12);
@@ -209,7 +202,7 @@ describe("CategoryForm", () => {
 
   it("saves with Enter and closes with Escape (web shortcuts)", async () => {
     const onClose = jest.fn();
-    await render(<CategoryForm id={null} initialType="expense" platform="web" onClose={onClose} />);
+    await render(<CategoryForm id={null} initialType="expense" onClose={onClose} />);
 
     // Enter with an invalid form does nothing.
     await act(async () => mockShortcuts.save?.());
@@ -226,7 +219,7 @@ describe("CategoryForm", () => {
 
   it("shows the duplicate name error on the Name field and stays open", async () => {
     const onClose = jest.fn();
-    await render(<CategoryForm id={null} initialType="expense" platform="ios" onClose={onClose} />);
+    await render(<CategoryForm id={null} initialType="expense" onClose={onClose} />);
 
     await fireEvent.changeText(screen.getByPlaceholderText("Name"), "rent");
     await fireEvent.press(screen.getByRole("button", { name: "Save" }));
@@ -239,7 +232,7 @@ describe("CategoryForm", () => {
 
   it("offers Archive but not Delete for a category that a transaction uses", async () => {
     const onClose = jest.fn();
-    await render(<CategoryForm id="groceries" platform="ios" onClose={onClose} />);
+    await render(<CategoryForm id="groceries" onClose={onClose} />);
 
     expect(screen.getByText("Edit Category")).toBeTruthy();
     expect(screen.getByPlaceholderText("Name").props.value).toBe("Groceries");
@@ -253,24 +246,18 @@ describe("CategoryForm", () => {
 
   it("deletes a category that nothing uses", async () => {
     const onClose = jest.fn();
-    await render(<CategoryForm id="travel" platform="ios" onClose={onClose} />);
+    await render(<CategoryForm id="travel" onClose={onClose} />);
 
     await fireEvent.press(screen.getByRole("button", { name: "Delete" }));
     expect(row("categories", "travel")).toBeUndefined();
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("lets the keyboard push the form up on iOS", async () => {
-    await render(<CategoryForm id={null} initialType="expense" platform="ios" onClose={jest.fn()} />);
-
-    expect(keyboardInsets(screen.getByPlaceholderText("Name"))).toBe(true);
-  });
-
   it("shows an error and stays open when an action fails", async () => {
     const spy = jest.spyOn(mutations, "archiveCategory").mockRejectedValueOnce(new Error("disk full"));
     try {
       const onClose = jest.fn();
-      await render(<CategoryForm id="groceries" platform="ios" onClose={onClose} />);
+      await render(<CategoryForm id="groceries" onClose={onClose} />);
 
       await fireEvent.press(screen.getByRole("button", { name: "Archive" }));
 
@@ -283,7 +270,7 @@ describe("CategoryForm", () => {
   });
 
   it("offers Restore for an archived category", async () => {
-    await render(<CategoryForm id="old" platform="ios" onClose={jest.fn()} />);
+    await render(<CategoryForm id="old" onClose={jest.fn()} />);
 
     expect(screen.queryByRole("button", { name: "Archive" })).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Restore" }));
@@ -303,30 +290,30 @@ describe("category budget", () => {
   }
 
   it("shows the Budget field for an expense category", async () => {
-    await render(<CategoryForm id="groceries" platform="ios" onClose={jest.fn()} />);
+    await render(<CategoryForm id="groceries" onClose={jest.fn()} />);
 
     expect(screen.getByLabelText("Monthly budget")).toBeTruthy();
     expect(screen.getByText("Empty means no budget. The period is the Time Period from Settings.")).toBeTruthy();
   });
 
   it("hides the Budget field for an income category", async () => {
-    await render(<CategoryForm id="salary" platform="ios" onClose={jest.fn()} />);
+    await render(<CategoryForm id="salary" onClose={jest.fn()} />);
     expect(screen.queryByLabelText("Monthly budget")).toBeNull();
 
-    await render(<CategoryForm id={null} initialType="income" platform="ios" onClose={jest.fn()} />);
+    await render(<CategoryForm id={null} initialType="income" onClose={jest.fn()} />);
     expect(screen.queryByLabelText("Monthly budget")).toBeNull();
   });
 
   it("shows the stored amount", async () => {
     insertBudget("groceries", 50000);
-    await render(<CategoryForm id="groceries" platform="ios" onClose={jest.fn()} />);
+    await render(<CategoryForm id="groceries" onClose={jest.fn()} />);
 
     expect(screen.getByLabelText("Monthly budget").props.value).toBe(amountInputText(50000, "EUR"));
   });
 
   it("save writes the budget", async () => {
     const onClose = jest.fn();
-    await render(<CategoryForm id="travel" platform="ios" onClose={onClose} />);
+    await render(<CategoryForm id="travel" onClose={onClose} />);
 
     await fireEvent.changeText(screen.getByLabelText("Monthly budget"), "150");
     await fireEvent.press(screen.getByRole("button", { name: "Save" }));
@@ -337,7 +324,7 @@ describe("category budget", () => {
 
   it("an empty field deletes the budget", async () => {
     insertBudget("travel", 15000);
-    await render(<CategoryForm id="travel" platform="ios" onClose={jest.fn()} />);
+    await render(<CategoryForm id="travel" onClose={jest.fn()} />);
 
     await fireEvent.changeText(screen.getByLabelText("Monthly budget"), "");
     await fireEvent.press(screen.getByRole("button", { name: "Save" }));
@@ -346,7 +333,7 @@ describe("category budget", () => {
   });
 
   it("an invalid amount blocks the save", async () => {
-    await render(<CategoryForm id="travel" platform="ios" onClose={jest.fn()} />);
+    await render(<CategoryForm id="travel" onClose={jest.fn()} />);
 
     await fireEvent.changeText(screen.getByLabelText("Monthly budget"), "abc");
 
@@ -355,7 +342,7 @@ describe("category budget", () => {
   });
 
   it("saves a new category with a budget", async () => {
-    await render(<CategoryForm id={null} initialType="expense" platform="ios" onClose={jest.fn()} />);
+    await render(<CategoryForm id={null} initialType="expense" onClose={jest.fn()} />);
 
     await fireEvent.changeText(screen.getByPlaceholderText("Name"), "Pets");
     await fireEvent.changeText(screen.getByLabelText("Monthly budget"), "80");
@@ -425,7 +412,7 @@ describe("AccountsScreen", () => {
 describe("AccountForm", () => {
   it("creates an account with a name and a colour", async () => {
     const onClose = jest.fn();
-    await render(<AccountForm id={null} platform="ios" onClose={onClose} />);
+    await render(<AccountForm id={null} onClose={onClose} />);
 
     expect(screen.getByText("New Account")).toBeTruthy();
     expect(within(screen.getByLabelText("Colour")).getAllByRole("radio")).toHaveLength(12);
@@ -441,7 +428,7 @@ describe("AccountForm", () => {
 
   it("saves with Enter and closes with Escape (web shortcuts)", async () => {
     const onClose = jest.fn();
-    await render(<AccountForm id={null} platform="web" onClose={onClose} />);
+    await render(<AccountForm id={null} onClose={onClose} />);
 
     await act(async () => mockShortcuts.save?.());
     expect(onClose).not.toHaveBeenCalled();
@@ -457,7 +444,7 @@ describe("AccountForm", () => {
 
   it("shows the duplicate name error on the Name field and stays open", async () => {
     const onClose = jest.fn();
-    await render(<AccountForm id={null} platform="ios" onClose={onClose} />);
+    await render(<AccountForm id={null} onClose={onClose} />);
 
     await fireEvent.changeText(screen.getByPlaceholderText("Name"), "Wallet");
     await fireEvent.press(screen.getByRole("button", { name: "Save" }));
@@ -466,17 +453,11 @@ describe("AccountForm", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("lets the keyboard push the form up on iOS", async () => {
-    await render(<AccountForm id={null} platform="ios" onClose={jest.fn()} />);
-
-    expect(keyboardInsets(screen.getByPlaceholderText("Name"))).toBe(true);
-  });
-
   it("shows an error and stays open when an action fails", async () => {
     const spy = jest.spyOn(mutations, "archiveAccount").mockRejectedValueOnce(new Error("disk full"));
     try {
       const onClose = jest.fn();
-      await render(<AccountForm id="wallet" platform="ios" onClose={onClose} />);
+      await render(<AccountForm id="wallet" onClose={onClose} />);
 
       await fireEvent.press(screen.getByRole("button", { name: "Archive" }));
 
@@ -490,7 +471,7 @@ describe("AccountForm", () => {
 
   it("saves a negative opening balance", async () => {
     const onClose = jest.fn();
-    await render(<AccountForm id={null} platform="ios" onClose={onClose} />);
+    await render(<AccountForm id={null} onClose={onClose} />);
 
     await fireEvent.changeText(screen.getByPlaceholderText("Name"), "Card");
     // The keyboard with a minus key has a return key, shown as Done, that closes it.
@@ -504,7 +485,7 @@ describe("AccountForm", () => {
   });
 
   it("shows an error for an opening balance that is not an amount and disables Save", async () => {
-    await render(<AccountForm id={null} platform="ios" onClose={jest.fn()} />);
+    await render(<AccountForm id={null} onClose={jest.fn()} />);
 
     await fireEvent.changeText(screen.getByPlaceholderText("Name"), "Card");
     await fireEvent.changeText(screen.getByLabelText("Opening balance"), "abc");
@@ -517,7 +498,7 @@ describe("AccountForm", () => {
     const spy = jest.spyOn(mutations, "saveAccount");
     try {
       const onClose = jest.fn();
-      await render(<AccountForm id={null} platform="ios" onClose={onClose} />);
+      await render(<AccountForm id={null} onClose={onClose} />);
 
       const toggle = screen.getByRole("switch", { name: "Exclude from net worth" });
       expect(toggle.props.value).toBe(false);
@@ -539,7 +520,7 @@ describe("AccountForm", () => {
 
   it("opens an account with the net worth flag with the switch on, and turns it off", async () => {
     mockDb.prepare("UPDATE accounts SET exclude_from_net_worth = 1 WHERE id = 'wallet'").run();
-    await render(<AccountForm id="wallet" platform="ios" onClose={jest.fn()} />);
+    await render(<AccountForm id="wallet" onClose={jest.fn()} />);
 
     const toggle = screen.getByRole("switch", { name: "Exclude from net worth" });
     expect(toggle.props.value).toBe(true);
@@ -566,7 +547,7 @@ describe("AccountForm", () => {
       ],
     });
     const onClose = jest.fn();
-    await render(<AccountForm id="gone" problemId="p1" platform="ios" onClose={onClose} />);
+    await render(<AccountForm id="gone" problemId="p1" onClose={onClose} />);
 
     expect(screen.getByText("Edit Account")).toBeTruthy();
     expect(screen.getByPlaceholderText("Name").props.value).toBe("x".repeat(200));
@@ -580,7 +561,7 @@ describe("AccountForm", () => {
 
   it("offers Archive but not Delete for an account that a transaction uses", async () => {
     const onClose = jest.fn();
-    await render(<AccountForm id="bank" platform="ios" onClose={onClose} />);
+    await render(<AccountForm id="bank" onClose={onClose} />);
 
     expect(screen.getByText("Edit Account")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
@@ -592,7 +573,7 @@ describe("AccountForm", () => {
 
   it("deletes an account that nothing uses", async () => {
     const onClose = jest.fn();
-    await render(<AccountForm id="spare" platform="ios" onClose={onClose} />);
+    await render(<AccountForm id="spare" onClose={onClose} />);
 
     await fireEvent.press(screen.getByRole("button", { name: "Delete" }));
     expect(row("accounts", "spare")).toBeUndefined();

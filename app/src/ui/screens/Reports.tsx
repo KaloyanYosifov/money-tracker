@@ -9,6 +9,7 @@ import type { UserSettings } from "../../generated/schema";
 import type { LayoutMode } from "../../hooks/useLayoutMode";
 import { CashFlowChart } from "../charts/CashFlowChart";
 import { PieChart, percent, type PieSlice } from "../charts/PieChart";
+import { EmptyState } from "../components/EmptyState";
 import { isHovered } from "../components/interaction";
 import { SegmentedControl } from "../components/SegmentedControl";
 import { CHALK_WHITE, colors, resolveTheme } from "../theme";
@@ -152,9 +153,7 @@ export function Reports({
           slices.length > 0 ? (
             pie
           ) : (
-            <Text allowFontScaling style={[styles.empty, { color: text }]}>
-              No expenses in this period
-            </Text>
+            <EmptyState title="No expenses in this period" text="Your categories show here after the first expense." color={landscape ? text : undefined} theme={theme} />
           )
         ) : (
           <CashFlowChart
@@ -241,10 +240,5 @@ const styles = StyleSheet.create({
     marginTop: 8,
     paddingHorizontal: 10,
     opacity: 0.8,
-  },
-  empty: {
-    textAlign: "center",
-    fontSize: 15,
-    marginTop: 40,
   },
 });

@@ -76,7 +76,7 @@ test("a recovery code works once", async ({ page }) => {
   await loginWithRecoveryCode();
   await expectSignedIn(page);
 
-  page.on("dialog", (dialog) => void dialog.accept());
+  await waitForSynced(page);
   await page.getByRole("button", { name: "Log out" }).click();
   await expect(page.getByRole("heading", { name: "Log in", exact: true })).toBeVisible();
 
@@ -104,14 +104,11 @@ test("logout deletes the local data", async ({ page, context }) => {
   await goToPage(page, "transactions");
   await expect(transactionRow(page, "Local only")).toBeVisible();
 
-  const dialogs: string[] = [];
-  page.on("dialog", (dialog) => {
-    dialogs.push(dialog.message());
-    void dialog.accept();
-  });
   await page.getByRole("button", { name: "Log out" }).click();
+  const question = page.getByRole("alertdialog", { name: "Log out?" });
+  await expect(question).toContainText("1 change is not synced yet and will be lost.");
+  await question.getByRole("button", { name: "Log out" }).click();
   await expect(page.getByRole("heading", { name: "Log in", exact: true })).toBeVisible();
-  expect(dialogs).toEqual(["1 change is not synced yet and will be lost. Log out?"]);
   await unblockUploads(context);
 
   await logIn(page, user);

@@ -87,7 +87,7 @@ const execute = jest.fn().mockResolvedValue({ rowsAffected: 1 });
 async function renderList(props: Partial<Parameters<typeof TransactionList>[0]> = {}) {
   return render(
     <UndoProvider db={{ execute }}>
-      <TransactionList period={october} locale="en-GB" layout="phone" onOpen={jest.fn()} onShift={jest.fn()} {...props} />
+      <TransactionList onAdd={jest.fn()} period={october} locale="en-GB" layout="phone" onOpen={jest.fn()} onShift={jest.fn()} {...props} />
     </UndoProvider>,
   );
 }
@@ -292,7 +292,7 @@ describe("TransactionList", () => {
     await render(
       <UndoProvider db={{ execute }}>
         <Chalkboard period={october} locale="en-GB" onCategoryPress={jest.fn()} onAdd={jest.fn()} />
-        <TransactionList period={october} locale="en-GB" layout="web" onOpen={jest.fn()} onShift={jest.fn()} />
+        <TransactionList onAdd={jest.fn()} period={october} locale="en-GB" layout="web" onOpen={jest.fn()} onShift={jest.fn()} />
       </UndoProvider>,
     );
     const summary = () => String(screen.getByTestId("chalkboard-summary").props.accessibilityLabel);
@@ -357,7 +357,7 @@ describe("TransactionList", () => {
     mockFocused = false;
     await view.rerender(
       <UndoProvider db={{ execute }}>
-        <TransactionList period={october} locale="en-GB" layout="web" onOpen={jest.fn()} onShift={jest.fn()} />
+        <TransactionList onAdd={jest.fn()} period={october} locale="en-GB" layout="web" onOpen={jest.fn()} onShift={jest.fn()} />
       </UndoProvider>,
     );
     expect(mockShortcuts.focusSearch).toBeUndefined();
@@ -397,7 +397,7 @@ describe("TransactionList", () => {
     }
     await render(
       <UndoProvider db={{ execute }}>
-        <TransactionList period={october} locale="en-GB" layout="phone" onOpen={jest.fn()} onShift={jest.fn()} />
+        <TransactionList onAdd={jest.fn()} period={october} locale="en-GB" layout="phone" onOpen={jest.fn()} onShift={jest.fn()} />
         <FormDelete />
       </UndoProvider>,
     );

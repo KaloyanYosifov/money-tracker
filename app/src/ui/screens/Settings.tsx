@@ -15,6 +15,7 @@ import { useShortcuts } from "../../hooks/useShortcuts";
 import { useAppLockAvailable } from "../../security/AppLock";
 import { useSyncState } from "../../sync/syncState";
 import { useUpdateRequired } from "../../sync/updateRequired";
+import { Button } from "../components/Button";
 import { GroupedSection } from "../components/GroupedSection";
 import { isHovered } from "../components/interaction";
 import { ThemedSwitch } from "../components/ThemedSwitch";
@@ -519,16 +520,13 @@ function AlertTopicRow({ topic, theme }: { topic: string; theme: ThemeColors }) 
           {topic}
         </Text>
       </View>
-      <Pressable
-        accessibilityRole="button"
+      <Button
+        label="Copy"
         accessibilityLabel="Copy topic"
         onPress={() => void Clipboard.setStringAsync(topic)}
-        style={[styles.action, { borderColor: theme.settingsBlue, marginLeft: 12 }]}
-      >
-        <Text allowFontScaling style={[styles.actionText, { color: theme.settingsBlue }]}>
-          Copy
-        </Text>
-      </Pressable>
+        style={styles.copy}
+        theme={theme}
+      />
     </View>
   );
 }
@@ -709,19 +707,20 @@ export function SyncProblemsScreen({ onEdit, onClose }: { onEdit: (edit: Problem
               </Text>
               <View style={styles.actions}>
                 {canEdit(problem) ? (
-                  <ActionButton
+                  <Button
                     label="Edit and retry"
                     accessibilityLabel={`Edit and retry, ${problem.message}`}
                     onPress={() => void edit(problem)}
-                    color={theme.accent}
+                    theme={theme}
                   />
                 ) : null}
-                <ActionButton
+                <Button
                   testID="discard-problem"
                   label="Discard"
                   accessibilityLabel={`Discard, ${problem.message}`}
                   onPress={() => void discard(problem)}
-                  color={theme.listRed}
+                  variant="danger"
+                  theme={theme}
                 />
               </View>
             </View>
@@ -729,34 +728,6 @@ export function SyncProblemsScreen({ onEdit, onClose }: { onEdit: (edit: Problem
         })}
       </ScrollView>
     </View>
-  );
-}
-
-function ActionButton({
-  label,
-  accessibilityLabel,
-  onPress,
-  color,
-  testID,
-}: {
-  testID?: string;
-  label: string;
-  accessibilityLabel: string;
-  onPress: () => void;
-  color: string;
-}) {
-  return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      onPress={onPress}
-      style={[styles.action, { borderColor: color }]}
-    >
-      <Text allowFontScaling style={[styles.actionText, { color }]}>
-        {label}
-      </Text>
-    </Pressable>
   );
 }
 
@@ -841,21 +812,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderBottomWidth: 1,
   },
+  copy: {
+    marginLeft: 12,
+  },
   actions: {
     flexDirection: "row",
     gap: 10,
     marginTop: 10,
-  },
-  action: {
-    borderWidth: 1.5,
-    borderRadius: 4,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    minHeight: 36,
-    justifyContent: "center",
-  },
-  actionText: {
-    fontSize: 14,
-    fontWeight: "600",
   },
 });

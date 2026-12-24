@@ -33,7 +33,7 @@ name: Cross-app check a transaction
             text: ${NOTE}
           direction: DOWN
       - tapOn:
-          text: Cancel
+          text: Close
       - extendedWaitUntil:
           notVisible:
             text: Edit Transaction

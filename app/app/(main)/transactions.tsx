@@ -35,6 +35,7 @@ export default function TransactionsScreen() {
       initialAccountId={accountId ?? null}
       initialCategoryId={categoryId ?? null}
       onOpen={(id) => router.push(`/transaction/${id}` as Href)}
+      onAdd={() => router.push("/transaction/new?type=expense" as Href)}
       onShift={shift}
     />
   );

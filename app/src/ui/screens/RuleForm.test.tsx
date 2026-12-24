@@ -44,7 +44,7 @@ function options() {
 
 describe("RuleForm", () => {
   it("shows the four kinds with one plain-language label each", async () => {
-    await render(<RuleForm id={null} platform="ios" onClose={jest.fn()} />);
+    await render(<RuleForm id={null} onClose={jest.fn()} />);
 
     await fireEvent.press(screen.getByTestId("rule-kind"));
 
@@ -57,7 +57,7 @@ describe("RuleForm", () => {
   });
 
   it("shows Whole portfolio first in the group picker", async () => {
-    await render(<RuleForm id={null} platform="ios" onClose={jest.fn()} />);
+    await render(<RuleForm id={null} onClose={jest.fn()} />);
 
     await fireEvent.press(screen.getByTestId("rule-group"));
 
@@ -65,7 +65,7 @@ describe("RuleForm", () => {
   });
 
   it("leaves out Whole portfolio for a group limit", async () => {
-    await render(<RuleForm id={null} platform="ios" onClose={jest.fn()} />);
+    await render(<RuleForm id={null} onClose={jest.fn()} />);
     await fireEvent.press(screen.getByTestId("rule-kind"));
     await fireEvent.press(screen.getByTestId("rule-kind-option-Max share of one group"));
 
@@ -76,7 +76,7 @@ describe("RuleForm", () => {
 
   it("saves a new rule for the whole portfolio", async () => {
     const onClose = jest.fn();
-    await render(<RuleForm id={null} platform="ios" onClose={onClose} />);
+    await render(<RuleForm id={null} onClose={onClose} />);
 
     await fireEvent.changeText(screen.getByLabelText("Limit %"), "10");
     await fireEvent.press(screen.getByRole("button", { name: "Save" }));
@@ -91,7 +91,7 @@ describe("RuleForm", () => {
   });
 
   it("asks for a group for a group limit and a limit above 0", async () => {
-    await render(<RuleForm id={null} platform="ios" onClose={jest.fn()} />);
+    await render(<RuleForm id={null} onClose={jest.fn()} />);
     await fireEvent.press(screen.getByTestId("rule-kind"));
     await fireEvent.press(screen.getByTestId("rule-kind-option-Max share of one group"));
 
@@ -105,7 +105,7 @@ describe("RuleForm", () => {
 
   it("edits a rule and deletes it after a confirmation", async () => {
     const onClose = jest.fn();
-    await render(<RuleForm id="r1" platform="ios" onClose={onClose} />);
+    await render(<RuleForm id="r1" onClose={onClose} />);
 
     expect(screen.getByTestId("rule-group").props.accessibilityLabel).toBe("Group, Growth");
     await fireEvent.changeText(screen.getByLabelText("Limit %"), "50");
@@ -120,7 +120,7 @@ describe("RuleForm", () => {
     });
 
     await fireEvent.press(screen.getByTestId("rule-delete"));
-    expect(mockConfirm).toHaveBeenCalledWith("Delete this rule", "Delete");
+    expect(mockConfirm).toHaveBeenCalledWith("You cannot undo this", "Delete rule");
     expect(mockDeleteRule).toHaveBeenCalledWith(expect.anything(), "r1");
   });
 });

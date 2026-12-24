@@ -12,7 +12,7 @@ export default function TradeCheckRoute() {
   };
 
   return (
-    <DeskScreen>
+    <DeskScreen form>
       <TradeCheck onClose={close} />
     </DeskScreen>
   );

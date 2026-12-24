@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import type { AuthError } from "../../auth/oidc";
+import { Button } from "../components/Button";
 import { Texture } from "../Texture";
 import { colors, MONO_FONT } from "../theme";
 
@@ -40,19 +41,7 @@ export function AuthButton({
   disabled?: boolean;
   testID?: string;
 }) {
-  return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: !!disabled }} aria-disabled={!!disabled}
-      disabled={disabled}
-      onPress={onPress}
-      style={[styles.button, { backgroundColor: theme.accent }, disabled && styles.disabled]}
-    >
-      <Text style={[styles.buttonLabel, { color: theme.row }]}>{label}</Text>
-    </Pressable>
-  );
+  return <Button testID={testID} label={label} variant="primary" onPress={onPress} disabled={disabled} style={styles.button} theme={theme} />;
 }
 
 export function ErrorText({ message }: { message: string | null }) {
@@ -99,17 +88,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   button: {
-    borderRadius: 4,
-    paddingVertical: 12,
-    alignItems: "center",
     marginTop: 6,
-  },
-  disabled: {
-    opacity: 0.45,
-  },
-  buttonLabel: {
-    fontSize: 16,
-    fontWeight: "700",
   },
   error: {
     fontSize: 15,

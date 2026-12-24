@@ -1,25 +1,23 @@
 import { usePowerSync, useQuery } from "@powersync/react";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput } from "react-native";
 
 import { deleteGroup, saveGroup, setGroupMembers } from "../../data/mutations";
 import type { GroupRow, MemberRow } from "../../data/plan";
 import { confirmDialog } from "../../data/session";
 import { normalizeDecimal, validateGroup, type FieldError, type GroupInput } from "../../domain/validation";
 import { useShortcuts } from "../../hooks/useShortcuts";
+import { Button } from "../components/Button";
+import { FormField } from "../components/FormField";
+import { FormSheet } from "../components/FormSheet";
 import { isHovered } from "../components/interaction";
 import { SelectField } from "../components/SelectField";
-import { useBottomInset } from "../nav/bottomInset";
+import { SheetBox } from "../components/Sheet";
 import type { ThemeColors } from "../theme";
 import {
-  defaultPlatform,
-  FormAction,
-  FormField,
-  FormHeader,
   formStyles,
   keyboardAppearance,
   useScreenSettings,
-  type ScreenPlatform,
 } from "./manage";
 
 type AssetRow = { id: string; symbol: string; kind: string };
@@ -29,12 +27,11 @@ const PERCENT_MESSAGE = "Enter a percent from 0 to 100, for example 12.5";
 type Props = {
   /** null opens an empty form. */
   id: string | null;
-  platform?: ScreenPlatform;
   onClose: () => void;
 };
 
 /** Loads the groups, the members and the assets, then shows the form for a new or an existing group. */
-export function GroupForm({ id, platform, onClose }: Props) {
+export function GroupForm({ id, onClose }: Props) {
   const { settings, theme } = useScreenSettings();
   const groups = useQuery<GroupRow>("SELECT id, name, target_pct, band_pct, buy_instrument_id, sort FROM portfolio_groups ORDER BY sort, name");
   const members = useQuery<MemberRow>("SELECT id, instrument_id, group_id FROM portfolio_group_members");
@@ -61,7 +58,6 @@ export function GroupForm({ id, platform, onClose }: Props) {
       groups={groups.data}
       members={members.data}
       assets={assets.data}
-      platform={platform ?? defaultPlatform()}
       theme={theme}
       onClose={onClose}
     />
@@ -73,7 +69,6 @@ function GroupFormBody({
   groups,
   members,
   assets,
-  platform,
   theme,
   onClose,
 }: {
@@ -81,12 +76,10 @@ function GroupFormBody({
   groups: GroupRow[];
   members: MemberRow[];
   assets: AssetRow[];
-  platform: ScreenPlatform;
   theme: ThemeColors;
   onClose: () => void;
 }) {
   const db = usePowerSync();
-  const bottomInset = useBottomInset();
   const [name, setName] = useState(existing?.name ?? "");
   const [target, setTarget] = useState(existing?.target_pct ?? "");
   const [band, setBand] = useState(existing?.band_pct ?? "5");
@@ -169,7 +162,7 @@ function GroupFormBody({
 
   async function remove() {
     if (!existing) return;
-    if (!(await confirmDialog("Delete this group and its rules", "Delete"))) return;
+    if (!(await confirmDialog("The rules of this group go too. You cannot undo this", "Delete group"))) return;
     await deleteGroup(db, existing.id);
     onClose();
   }
@@ -197,29 +190,18 @@ function GroupFormBody({
   }
 
   return (
-    <View style={[formStyles.screen, { backgroundColor: theme.paper }]}>
-      <FormHeader
-        title={existing ? "Edit group" : "New group"}
-        platform={platform}
-        canSave={!saving}
-        onCancel={onClose}
-        onSave={() => void save()}
-        saveTestID="group-save"
-        theme={theme}
-      />
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        automaticallyAdjustKeyboardInsets
-        contentContainerStyle={[formStyles.content, { paddingBottom: formStyles.content.paddingBottom + bottomInset }]}
-      >
-        {failed ? (
-          <Text allowFontScaling accessibilityRole="alert" style={[formStyles.error, { color: theme.listRed }]}>
-            Could not save. Try again.
-          </Text>
-        ) : null}
-
-        <FormField label="Name" error={message("name")} theme={theme}>
+    <FormSheet
+      title={existing ? "Edit group" : "New group"}
+      onClose={onClose}
+      onSave={() => void save()}
+      canSave={!saving}
+      saveTestID="group-save"
+      error={failed ? "Could not save. Try again." : null}
+      actions={existing ? <Button testID="group-delete" label="Delete" variant="dangerText" onPress={() => void remove()} theme={theme} /> : null}
+      theme={theme}
+    >
+      <SheetBox theme={theme}>
+        <FormField label="Name" icon="text" error={message("name")} theme={theme}>
           <TextInput
             accessibilityLabel="Name"
             allowFontScaling
@@ -235,21 +217,21 @@ function GroupFormBody({
           />
         </FormField>
 
-        <FormField label="Target %" error={message("target_pct")} theme={theme}>
+        <FormField label="Target %" icon="flag" error={message("target_pct")} theme={theme}>
           {percentInput("Target %", target, (text) => {
             setTarget(text);
             touch("target_pct");
           })}
         </FormField>
 
-        <FormField label="Band %" error={message("band_pct")} theme={theme}>
+        <FormField label="Band %" icon="percent" error={message("band_pct")} theme={theme}>
           {percentInput("Band %", band, (text) => {
             setBand(text);
             touch("band_pct");
           })}
         </FormField>
 
-        <FormField label="Buy asset" error={message("buy_instrument_id")} theme={theme}>
+        <FormField label="Buy asset" icon="chart" error={message("buy_instrument_id")} theme={theme}>
           <SelectField
             label="Buy asset"
             testID="group-buy"
@@ -266,9 +248,8 @@ function GroupFormBody({
           />
         </FormField>
 
-        <Text allowFontScaling accessibilityRole="header" style={[styles.section, { color: theme.accent, borderBottomColor: theme.line }]}>
-          Assets in this group
-        </Text>
+      </SheetBox>
+      <SheetBox title="Assets in this group" theme={theme}>
         {assets.map((asset) => {
           const other = groupNameOf(asset.id);
           const on = checked.has(asset.id);
@@ -282,7 +263,7 @@ function GroupFormBody({
               onPress={() => toggle(asset.id)}
               style={(state) => [
                 styles.member,
-                { backgroundColor: isHovered(state) || state.pressed ? theme.hover : theme.row, borderBottomColor: theme.line },
+                { backgroundColor: isHovered(state) || state.pressed ? theme.fill : "transparent", borderBottomColor: theme.line },
               ]}
             >
               <Text allowFontScaling style={[styles.box, { color: theme.accent }]}>
@@ -300,23 +281,12 @@ function GroupFormBody({
           );
         })}
 
-        {existing ? <FormAction testID="group-delete" label="Delete" onPress={() => void remove()} color={theme.listRed} /> : null}
-      </ScrollView>
-    </View>
+      </SheetBox>
+    </FormSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  section: {
-    fontSize: 13,
-    fontWeight: "600",
-    letterSpacing: 1,
-    textTransform: "uppercase",
-    paddingHorizontal: 14,
-    paddingTop: 16,
-    paddingBottom: 6,
-    borderBottomWidth: 1,
-  },
   member: {
     flexDirection: "row",
     alignItems: "center",
@@ -330,7 +300,7 @@ const styles = StyleSheet.create({
   },
   memberText: {
     flex: 1,
-    fontSize: 16,
+    fontSize: 15,
   },
   other: {
     fontSize: 13,

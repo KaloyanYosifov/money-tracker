@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 
+import { isQuestionOpen } from "../data/questions";
 import type { QuickAddType, Shortcuts } from "./useShortcuts";
 
 export type { QuickAddType, Shortcuts };
@@ -74,6 +75,8 @@ export function useShortcuts(handlers: Shortcuts): void {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // Enter and Escape belong to the open question, not to the form below it.
+      if (isQuestionOpen()) return;
       if (handleShortcut(event, current.current)) event.preventDefault();
     };
     // Capture phase: react-native-web's TextInput stops the propagation of every keydown,

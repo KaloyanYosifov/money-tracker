@@ -7,6 +7,7 @@ import type { PortfolioHolding } from "../../data/portfolio";
 import { fromFixed, toFixed } from "../../domain/decimal";
 import type { PlanBreach, PlanInput, PlanOutput, RuleKind } from "../../domain/plan";
 import { normalizeDecimal } from "../../domain/validation";
+import { Badge, type BadgeTone } from "../components/Badge";
 import { isHovered } from "../components/interaction";
 import { useBottomInset } from "../nav/bottomInset";
 import type { ThemeColors } from "../theme";
@@ -142,7 +143,7 @@ export function PlanScreen({ locale, onBack, onAddGroup, onOpenGroup, onAddRule,
   );
 }
 
-/** The plan screen sections that the trade check reuses. */
+/** The groups with their weight and drift. The trade check reuses them. */
 export function GroupRows({
   plan,
   groups,
@@ -170,8 +171,7 @@ export function GroupRows({
             testID={`plan-group-${key}`}
             title={name}
             sub={sub}
-            end={row.outside_band ? "Outside band" : undefined}
-            endColor={theme.listRed}
+            badge={row.outside_band ? "Outside band" : undefined}
             theme={theme}
             onPress={row.group_id !== null && onOpenGroup ? () => onOpenGroup(row.group_id as string) : undefined}
           />
@@ -238,7 +238,7 @@ function RuleLine({
   onPress: () => void;
 }) {
   const groupName = rule.group_id ? groups.find((g) => g.id === rule.group_id)?.name : undefined;
-  const status = !rule.enabled ? "Off" : breaches.length > 0 ? "Broken" : "OK";
+  const [status, tone]: [string, BadgeTone] = !rule.enabled ? ["Off", "neutral"] : breaches.length > 0 ? ["Broken", "danger"] : ["OK", "success"];
   return (
     <Pressable
       testID={`plan-rule-${rule.id}`}
@@ -259,9 +259,7 @@ function RuleLine({
           </Text>
         ))}
       </View>
-      <Text allowFontScaling style={[styles.rowAmount, { color: status === "Broken" ? theme.listRed : theme.accent }]}>
-        {status}
-      </Text>
+      <Badge label={status} tone={tone} theme={theme} />
     </Pressable>
   );
 }
@@ -271,7 +269,7 @@ function Row({
   title,
   sub,
   end,
-  endColor,
+  badge,
   theme,
   onPress,
 }: {
@@ -279,7 +277,8 @@ function Row({
   title: string;
   sub: string;
   end?: string;
-  endColor?: string;
+  /** A warning at the end of the row. */
+  badge?: string;
   theme: ThemeColors;
   onPress?: () => void;
 }) {
@@ -306,15 +305,16 @@ function Row({
         </Text>
       </View>
       {end ? (
-        <Text allowFontScaling style={[styles.rowAmount, { color: endColor ?? theme.ink }]}>
+        <Text allowFontScaling style={[styles.rowAmount, { color: theme.ink }]}>
           {end}
         </Text>
       ) : null}
+      {badge ? <Badge label={badge} tone="warning" theme={theme} /> : null}
     </Pressable>
   );
 }
 
-export function Section({ title, theme }: { title: string; theme: ThemeColors }) {
+function Section({ title, theme }: { title: string; theme: ThemeColors }) {
   return (
     <Text allowFontScaling accessibilityRole="header" style={[styles.section, { color: theme.accent, borderBottomColor: theme.line }]}>
       {title}
@@ -322,7 +322,7 @@ export function Section({ title, theme }: { title: string; theme: ThemeColors })
   );
 }
 
-export function Note({ text, theme }: { text: string; theme: ThemeColors }) {
+function Note({ text, theme }: { text: string; theme: ThemeColors }) {
   return (
     <Text allowFontScaling style={[styles.note, { color: theme.accent }]}>
       {text}

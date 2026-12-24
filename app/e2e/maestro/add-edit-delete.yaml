@@ -31,7 +31,7 @@ name: Add, edit and delete an expense
           id: transaction-name
       - eraseText: 20
       - inputText: E2E Latte
-      # Save is in the header, above the keyboard. hideKeyboard is not used: on iOS it taps or
+      # Save stays above the keyboard. hideKeyboard is not used: on iOS it taps or
       # swipes the form, and that can open the Category sheet over Save.
       - tapOn:
           id: transaction-save
@@ -78,13 +78,6 @@ name: Add, edit and delete an expense
           visible:
             text: Edit Transaction
           timeout: 10000
-      - scrollUntilVisible:
-          element:
-            id: transaction-delete
-          direction: DOWN
-      # scrollUntilVisible can stop with the Delete button only partly on the screen.
-      # Scroll to the end so the tap hits the button.
-      - scroll
       - tapOn:
           id: transaction-delete
       - extendedWaitUntil:

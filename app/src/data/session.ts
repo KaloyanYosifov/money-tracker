@@ -2,6 +2,7 @@ import { createContext, useContext } from "react";
 import { Alert, Platform } from "react-native";
 
 import type { UserChangeHandler } from "../auth/AuthProvider";
+import { ask } from "./questions";
 
 /** The part of the PowerSync database that the session actions use. */
 export interface SessionDb {
@@ -72,17 +73,9 @@ export function clearOnUserChange(db: SessionDb): UserChangeHandler {
   };
 }
 
-export const confirmDialog: Confirm = (message, actionLabel) => {
-  if (Platform.OS === "web") {
-    return Promise.resolve(window.confirm(`${message}. ${actionLabel}?`));
-  }
-  return new Promise((resolve) => {
-    Alert.alert(actionLabel, message, [
-      { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
-      { text: actionLabel, style: "destructive", onPress: () => resolve(true) },
-    ]);
-  });
-};
+/** Asks in a dialog of the app: "Log out?" with the message below it. */
+export const confirmDialog: Confirm = (message, actionLabel) =>
+  ask({ title: `${actionLabel}?`, text: `${message}.`, actionLabel });
 
 /** logout rejects when the local data or the stored tokens cannot be deleted. It does not wait for the server. */
 export function showLogoutError(): void {

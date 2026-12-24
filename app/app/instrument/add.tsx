@@ -17,7 +17,7 @@ export default function AddInstrumentRoute() {
   };
 
   return (
-    <DeskScreen>
+    <DeskScreen form>
       <AddInstrumentScreen
         api={api}
         onCancel={close}

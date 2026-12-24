@@ -75,7 +75,7 @@ beforeEach(() => {
 });
 
 function renderNew(onClose = jest.fn()) {
-  return render(<SwapForm id={null} instrumentId="zza" platform="ios" today={TODAY} onClose={onClose} />);
+  return render(<SwapForm id={null} instrumentId="zza" today={TODAY} onClose={onClose} />);
 }
 
 async function pickTo(symbol: string) {
@@ -233,7 +233,7 @@ describe("SwapForm", () => {
       },
     ];
     const onClose = jest.fn();
-    await render(<SwapForm id="sw1" platform="ios" today={TODAY} onClose={onClose} />);
+    await render(<SwapForm id="sw1" today={TODAY} onClose={onClose} />);
 
     expect(screen.getByText("Edit swap")).toBeTruthy();
     expect(screen.getByTestId("swap-from").props.accessibilityLabel).toBe("From, ZZA-USD");
@@ -246,7 +246,7 @@ describe("SwapForm", () => {
 
     mockConfirm.mockResolvedValueOnce(false);
     await fireEvent.press(screen.getByRole("button", { name: "Delete" }));
-    expect(mockConfirm).toHaveBeenCalledWith("Delete this swap", "Delete");
+    expect(mockConfirm).toHaveBeenCalledWith("You cannot undo this", "Delete swap");
     expect(mockDeleteSwap).not.toHaveBeenCalled();
 
     await fireEvent.press(screen.getByRole("button", { name: "Delete" }));

@@ -1,6 +1,6 @@
 import { usePowerSync, useQuery } from "@powersync/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useColorScheme, View } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput, useColorScheme, View } from "react-native";
 
 import { saveRecurringRule, saveTransaction, type SaveResult } from "../../data/mutations";
 import { deleteSyncProblem, problemRecord, useSyncProblem } from "../../data/syncProblems";
@@ -16,15 +16,19 @@ import {
 import type { Category, RecurringRule, Transaction, UserSettings } from "../../generated/schema";
 import { setDevicePref } from "../../hooks/useDevicePrefs";
 import { useShortcuts } from "../../hooks/useShortcuts";
+import { Button } from "../components/Button";
 import { DateField } from "../components/DateField";
-import { GroupedSection } from "../components/GroupedSection";
+import { FormField } from "../components/FormField";
+import { FormSheet } from "../components/FormSheet";
 import { isHovered } from "../components/interaction";
+import { NoteField } from "../components/NoteField";
 import { SegmentedControl } from "../components/SegmentedControl";
 import { SelectField } from "../components/SelectField";
+import { SheetBox } from "../components/Sheet";
 import { ThemedSwitch } from "../components/ThemedSwitch";
-import { useBottomInset } from "../nav/bottomInset";
+import type { SheetIconName } from "../icons/sheetIcons";
 import { colors, resolveTheme, type ThemeColors } from "../theme";
-import { FormAction, FormField, FormHeader, formStyles, keyboardAppearance } from "./manage";
+import { formStyles, keyboardAppearance } from "./manage";
 
 export const LAST_ACCOUNT_PREF = "lastAccountId";
 
@@ -38,7 +42,6 @@ type Props = {
   id: string | null;
   /** The type of a new transaction. */
   initialType?: TransactionType;
-  platform?: "ios" | "web";
   locale?: string;
   today?: string;
   /** A sync problem of this transaction: the form shows the rejected data, and a save removes the problem. */
@@ -83,7 +86,7 @@ function message(error: FieldError, today: string): string {
 }
 
 /** Loads the records, then shows the form for a new or an existing transaction. */
-export function TransactionForm({ id, initialType = "expense", platform, locale, today, problemId, onClose }: Props) {
+export function TransactionForm({ id, initialType = "expense", locale, today, problemId, onClose }: Props) {
   const transaction = useQuery<Transaction>("SELECT * FROM transactions WHERE id = ?", [id ?? ""]);
   const { problem, isLoading: problemLoading } = useSyncProblem(problemId);
   const existing = id ? problemRecord(problem, transaction.data[0]) : undefined;
@@ -134,7 +137,6 @@ export function TransactionForm({ id, initialType = "expense", platform, locale,
       currency={userSettings?.currency_code ?? "EUR"}
       iconStyle={userSettings?.icon_style ?? "filled"}
       weekStartDay={userSettings?.week_start_day ?? 1}
-      platform={platform ?? (Platform.OS === "web" ? "web" : "ios")}
       locale={locale}
       today={today ?? localToday()}
       theme={theme}
@@ -154,7 +156,6 @@ type BodyProps = {
   currency: string;
   iconStyle: UserSettings["icon_style"];
   weekStartDay: number;
-  platform: "ios" | "web";
   locale?: string;
   today: string;
   theme: ThemeColors;
@@ -172,14 +173,12 @@ function FormBody({
   currency,
   iconStyle,
   weekStartDay,
-  platform,
   locale,
   today,
   theme,
   problemId,
   onClose,
 }: BodyProps) {
-  const bottomInset = useBottomInset();
   const db = usePowerSync();
   const { requestDelete } = useUndo();
 
@@ -297,233 +296,215 @@ function FormBody({
     onClose();
   }
 
+  const noteError = errorFor("note");
   const visibleCategories = categories.filter((c) => c.type === type);
-  const textStyle = [styles.input, { color: theme.ink }];
   const keyboard = keyboardAppearance(theme);
   const title = existing ? "Edit Transaction" : `New ${TYPES.find((t) => t.value === type)?.label}`;
 
   return (
-    <View style={[formStyles.screen, { backgroundColor: theme.paper }]}>
-      <FormHeader
-        title={title}
-        platform={platform}
-        canSave={!saving}
-        onCancel={onClose}
-        onSave={() => void save()}
-        saveTestID="transaction-save"
-        theme={theme}
-      />
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        // iOS: the keyboard would cover End Date and Note at the bottom. The insets let them scroll above it.
-        automaticallyAdjustKeyboardInsets
-        contentContainerStyle={[formStyles.content, { paddingBottom: formStyles.content.paddingBottom + bottomInset }]}
-      >
-        <View style={formStyles.typeBar}>
-          <SegmentedControl options={TYPES} value={type} onChange={changeType} theme={theme} />
-        </View>
+    <FormSheet
+      title={title}
+      onClose={onClose}
+      onSave={() => void save()}
+      canSave={!saving}
+      saveTestID="transaction-save"
+      actions={existing ? <Button testID="transaction-delete" label="Delete" variant="dangerText" onPress={remove} theme={theme} /> : null}
+      theme={theme}
+    >
+      <View style={formStyles.typeBar}>
+        <SegmentedControl options={TYPES} value={type} onChange={changeType} theme={theme} />
+      </View>
 
-        <View style={[styles.amountRow, { backgroundColor: theme.row, borderBottomColor: theme.line }]}>
-          <View style={styles.amountLine}>
-            <Text allowFontScaling style={[styles.amount, { color: amountColor(type, amount, theme) }]}>
-              {currencySymbol(currency, locale)}
+      <View style={styles.amountRow}>
+        <View style={styles.amountLine}>
+          <Text allowFontScaling style={[styles.amount, { color: amountColor(type, amount, theme) }]}>
+            {currencySymbol(currency, locale)}
+          </Text>
+          {/* The hidden copy sets the width, so the symbol stays next to the number on the right. */}
+          <View style={styles.amountBox}>
+            <Text allowFontScaling style={[styles.amount, styles.amountSizer]} importantForAccessibility="no" accessibilityElementsHidden>
+              {amountText || amountInputText(0, currency, locale)}
             </Text>
-            {/* The hidden copy sets the width, so the symbol stays next to the number on the right. */}
-            <View style={styles.amountBox}>
-              <Text allowFontScaling style={[styles.amount, styles.amountSizer]} importantForAccessibility="no" accessibilityElementsHidden>
-                {amountText || amountInputText(0, currency, locale)}
-              </Text>
-            <TextInput
-              testID="transaction-amount"
-              accessibilityLabel="Amount"
-              allowFontScaling
-              // A new transaction starts with the number pad open, so an amount takes one tap less.
-              autoFocus={!existing}
-              inputMode="decimal"
-              keyboardType="decimal-pad"
-              keyboardAppearance={keyboard}
-              // iOS: the number pad has no key to close it. This adds a bar with Done above it.
-              inputAccessoryViewButtonLabel="Done"
-              placeholder={amountInputText(0, currency, locale)}
-              placeholderTextColor={theme.accent}
-              value={amountText}
-              onChangeText={(text) => {
-                setAmountText(text);
-                touch("amount_minor");
-              }}
-              style={[styles.amount, styles.amountInput, { color: amountColor(type, amount, theme) }]}
-            />
-            </View>
-          </View>
-          {errorFor("amount_minor") ? (
-            <Text allowFontScaling testID="error-amount_minor" style={[styles.error, { color: theme.listRed }]}>
-              {amountText.trim() !== "" && parseSignedAmount(amountText, currency, locale) === null
-                ? "Enter a valid amount"
-                : message(errorFor("amount_minor") as FieldError, today)}
-            </Text>
-          ) : null}
-        </View>
-
-        <GroupedSection title="Transaction Details" theme={theme}>
-          <Field label="Name" error={errorFor("name")} today={today} theme={theme}>
-            <TextInput
-              testID="transaction-name"
-              accessibilityLabel="Name"
-              allowFontScaling
-              placeholder="Name"
-              placeholderTextColor={theme.accent}
-              keyboardAppearance={keyboard}
-              value={name}
-              onChangeText={(text) => {
-                setName(text);
-                touch("name");
-              }}
-              style={textStyle}
-            />
-          </Field>
-
-          <Field label="Date" error={errorFor("date")} today={today} theme={theme}>
-            <DateField
-              testID="transaction-date"
-              value={date}
-              onChange={(next) => {
-                setDate(next);
-                touch("date");
-              }}
-              accessibilityLabel="Date"
-              weekStartDay={weekStartDay}
-              onOpenChange={setSheetOpen}
-              locale={locale}
-              today={today}
-              theme={theme}
-            />
-          </Field>
-
-          {transfer ? null : (
-            <Field label="Category" error={errorFor("category_id")} today={today} theme={theme}>
-              <SelectField
-                label="Category"
-                testID="transaction-category"
-                optionTestIDPrefix="category-option-"
-                placeholder="Select a category"
-                options={visibleCategories}
-                value={categoryId}
-                onChange={(next) => {
-                  setCategoryId(next);
-                  touch("category_id");
-                }}
-                iconStyle={iconStyle}
-                onOpenChange={setSheetOpen}
-                theme={theme}
-              />
-            </Field>
-          )}
-
-          <AccountChoice
-            label={transfer ? "From" : "Account"}
-            testID="transaction-account"
-            accounts={accounts}
-            value={accountId}
-            onChange={(next) => {
-              setAccountId(next);
-              touch("account_id");
+          <TextInput
+            testID="transaction-amount"
+            accessibilityLabel="Amount"
+            allowFontScaling
+            // A new transaction starts with the number pad open, so an amount takes one tap less.
+            autoFocus={!existing}
+            inputMode="decimal"
+            keyboardType="decimal-pad"
+            keyboardAppearance={keyboard}
+            // iOS: the number pad has no key to close it. This adds a bar with Done above it.
+            inputAccessoryViewButtonLabel="Done"
+            placeholder={amountInputText(0, currency, locale)}
+            placeholderTextColor={theme.accent}
+            value={amountText}
+            onChangeText={(text) => {
+              setAmountText(text);
+              touch("amount_minor");
             }}
+            style={[styles.amount, styles.amountInput, { color: amountColor(type, amount, theme) }]}
+          />
+          </View>
+        </View>
+        {errorFor("amount_minor") ? (
+          <Text allowFontScaling testID="error-amount_minor" style={[styles.error, { color: theme.listRed }]}>
+            {amountText.trim() !== "" && parseSignedAmount(amountText, currency, locale) === null
+              ? "Enter a valid amount"
+              : message(errorFor("amount_minor") as FieldError, today)}
+          </Text>
+        ) : null}
+      </View>
+
+      <SheetBox theme={theme}>
+        <Field label="Name" icon="text" error={errorFor("name")} today={today} theme={theme}>
+          <TextInput
+            testID="transaction-name"
+            accessibilityLabel="Name"
+            allowFontScaling
+            placeholder="Name"
+            placeholderTextColor={theme.accent}
+            keyboardAppearance={keyboard}
+            value={name}
+            onChangeText={(text) => {
+              setName(text);
+              touch("name");
+            }}
+            style={[formStyles.input, { color: theme.ink }]}
+          />
+        </Field>
+
+        <Field label="Date" icon="calendar" error={errorFor("date")} today={today} theme={theme}>
+          <DateField
+            testID="transaction-date"
+            value={date}
+            onChange={(next) => {
+              setDate(next);
+              touch("date");
+            }}
+            accessibilityLabel="Date"
+            weekStartDay={weekStartDay}
             onOpenChange={setSheetOpen}
-            error={errorFor("account_id")}
+            locale={locale}
             today={today}
             theme={theme}
           />
-          {transfer ? (
-            <AccountChoice
-              label="To"
-              testID="transaction-to-account"
-              accounts={accounts}
-              value={toAccountId}
+        </Field>
+
+        {transfer ? null : (
+          <Field label="Category" icon="tag" error={errorFor("category_id")} today={today} theme={theme}>
+            <SelectField
+              label="Category"
+              testID="transaction-category"
+              optionTestIDPrefix="category-option-"
+              placeholder="Select a category"
+              options={visibleCategories}
+              value={categoryId}
               onChange={(next) => {
-                setToAccountId(next);
-                touch("to_account_id");
+                setCategoryId(next);
+                touch("category_id");
               }}
+              iconStyle={iconStyle}
               onOpenChange={setSheetOpen}
-              error={errorFor("to_account_id")}
-              today={today}
               theme={theme}
             />
-          ) : null}
-        </GroupedSection>
-
-        {canRepeat ? (
-          <GroupedSection title="Repeating Details" theme={theme}>
-            <FormField label="Repeating" theme={theme}>
-              <View style={styles.switchValue}>
-                <ThemedSwitch accessibilityLabel="Repeating" value={repeating} onValueChange={setRepeating} theme={theme} />
-              </View>
-            </FormField>
-            {repeating ? (
-              <>
-                <Field label="Every" error={errorFor("frequency")} today={today} theme={theme}>
-                  <View accessibilityRole="radiogroup" accessibilityLabel="Every" style={styles.chips}>
-                    {FREQUENCIES.map((option) => (
-                      <Chip
-                        key={option.value}
-                        label={option.label}
-                        selected={option.value === frequency}
-                        onPress={() => {
-                          setFrequency(option.value);
-                          touch("frequency");
-                        }}
-                        theme={theme}
-                      />
-                    ))}
-                  </View>
-                </Field>
-                <Field label="End Date" error={errorFor("end_date")} today={today} theme={theme}>
-                  <DateField
-                    testID="transaction-end-date"
-                    value={endDate}
-                    onChange={(next) => {
-                      setEndDate(next);
-                      touch("end_date");
-                    }}
-                    accessibilityLabel="End Date"
-                    allowEmpty
-                    placeholder="Never"
-                    minDate={ruleStart}
-                    weekStartDay={weekStartDay}
-                    onOpenChange={setSheetOpen}
-                    locale={locale}
-                    today={today}
-                    theme={theme}
-                  />
-                </Field>
-              </>
-            ) : null}
-          </GroupedSection>
-        ) : null}
-
-        <GroupedSection theme={theme}>
-          <Field label="Note" error={errorFor("note")} today={today} theme={theme}>
-            <TextInput
-              testID="transaction-note"
-              accessibilityLabel="Note"
-              allowFontScaling
-              multiline
-              placeholder="Add a note"
-              placeholderTextColor={theme.accent}
-              keyboardAppearance={keyboard}
-              value={note}
-              onChangeText={(text) => {
-                setNote(text);
-                touch("note");
-              }}
-              style={textStyle}
-            />
           </Field>
-        </GroupedSection>
+        )}
 
-        {existing ? <FormAction testID="transaction-delete" label="Delete" onPress={remove} color={theme.listRed} /> : null}
-      </ScrollView>
-    </View>
+        <AccountChoice
+          label={transfer ? "From" : "Account"}
+          testID="transaction-account"
+          accounts={accounts}
+          value={accountId}
+          onChange={(next) => {
+            setAccountId(next);
+            touch("account_id");
+          }}
+          onOpenChange={setSheetOpen}
+          error={errorFor("account_id")}
+          today={today}
+          theme={theme}
+        />
+        {transfer ? (
+          <AccountChoice
+            label="To"
+            testID="transaction-to-account"
+            accounts={accounts}
+            value={toAccountId}
+            onChange={(next) => {
+              setToAccountId(next);
+              touch("to_account_id");
+            }}
+            onOpenChange={setSheetOpen}
+            error={errorFor("to_account_id")}
+            today={today}
+            theme={theme}
+          />
+        ) : null}
+      </SheetBox>
+
+      {canRepeat ? (
+        <SheetBox theme={theme}>
+          <FormField label="Repeating" icon="repeat" theme={theme}>
+            <View style={styles.switchValue}>
+              <ThemedSwitch accessibilityLabel="Repeating" value={repeating} onValueChange={setRepeating} theme={theme} />
+            </View>
+          </FormField>
+          {repeating ? (
+            <>
+              <Field label="Every" stacked error={errorFor("frequency")} today={today} theme={theme}>
+                <View accessibilityRole="radiogroup" accessibilityLabel="Every" style={styles.chips}>
+                  {FREQUENCIES.map((option) => (
+                    <Chip
+                      key={option.value}
+                      label={option.label}
+                      selected={option.value === frequency}
+                      onPress={() => {
+                        setFrequency(option.value);
+                        touch("frequency");
+                      }}
+                      theme={theme}
+                    />
+                  ))}
+                </View>
+              </Field>
+              <Field label="End Date" icon="flag" error={errorFor("end_date")} today={today} theme={theme}>
+                <DateField
+                  testID="transaction-end-date"
+                  value={endDate}
+                  onChange={(next) => {
+                    setEndDate(next);
+                    touch("end_date");
+                  }}
+                  accessibilityLabel="End Date"
+                  allowEmpty
+                  placeholder="Never"
+                  minDate={ruleStart}
+                  weekStartDay={weekStartDay}
+                  onOpenChange={setSheetOpen}
+                  locale={locale}
+                  today={today}
+                  theme={theme}
+                />
+              </Field>
+            </>
+          ) : null}
+        </SheetBox>
+      ) : null}
+
+      <NoteField
+        testID="transaction-note"
+        value={note}
+        onChangeText={(text) => {
+          setNote(text);
+          touch("note");
+        }}
+        error={noteError ? message(noteError, today) : undefined}
+        errorTestID="error-note"
+        theme={theme}
+      />
+
+    </FormSheet>
   );
 }
 
@@ -548,12 +529,16 @@ function ruleMoney(rule: RecurringRule) {
 
 function Field({
   label,
+  icon,
+  stacked,
   error,
   today,
   theme,
   children,
 }: {
   label: string;
+  icon?: SheetIconName;
+  stacked?: boolean;
   error: FieldError | undefined;
   today: string;
   theme: ThemeColors;
@@ -562,6 +547,8 @@ function Field({
   return (
     <FormField
       label={label}
+      icon={icon}
+      stacked={stacked}
       error={error ? message(error, today) : undefined}
       errorTestID={error ? `error-${error.field}` : undefined}
       theme={theme}
@@ -593,7 +580,7 @@ function AccountChoice({
   testID: string;
 }) {
   return (
-    <Field label={label} error={error} today={today} theme={theme}>
+    <Field label={label} icon="wallet" error={error} today={today} theme={theme}>
       <SelectField
         label={label}
         testID={testID}
@@ -628,11 +615,10 @@ function Chip({
       onPress={onPress}
       style={(state) => [
         styles.chip,
-        { borderColor: theme.accent },
-        selected ? { backgroundColor: theme.accent } : (isHovered(state) || state.pressed) && { backgroundColor: theme.hover },
+        { backgroundColor: selected ? theme.accent : isHovered(state) || state.pressed ? theme.line : theme.fill },
       ]}
     >
-      <Text allowFontScaling style={[styles.chipText, { color: selected ? theme.paper : theme.accent }]}>
+      <Text allowFontScaling style={[styles.chipText, { color: selected ? theme.paper : theme.ink }]}>
         {label}
       </Text>
     </Pressable>
@@ -640,25 +626,19 @@ function Chip({
 }
 
 const styles = StyleSheet.create({
-  input: {
-    fontSize: 16,
-    minHeight: 24,
-  },
   amountRow: {
-    alignItems: "flex-end",
-    paddingTop: 14,
-    paddingBottom: 6,
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
+    alignItems: "center",
+    paddingBottom: 14,
+    paddingHorizontal: 20,
   },
   amountLine: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "flex-end",
+    justifyContent: "center",
     alignSelf: "stretch",
   },
   amount: {
-    fontSize: 40,
+    fontSize: 44,
     fontWeight: "300",
     textAlign: "right",
   },
@@ -686,15 +666,15 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   chip: {
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingVertical: 5,
+    borderRadius: 16,
+    paddingVertical: 6,
     paddingHorizontal: 12,
     minHeight: 32,
     justifyContent: "center",
   },
   chipText: {
-    fontSize: 14,
+    fontSize: 13,
+    fontWeight: "500",
   },
   switchValue: {
     alignSelf: "stretch",

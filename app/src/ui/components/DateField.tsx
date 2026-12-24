@@ -1,12 +1,11 @@
-import { useContext, useEffect, useRef, useState } from "react";
-import { Modal, Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import { SafeAreaInsetsContext } from "react-native-safe-area-context";
+import { useEffect, useRef, useState } from "react";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { periodFor, today as currentDay } from "../../domain/period";
-import { useLayoutMode } from "../../hooks/useLayoutMode";
-import { useCloseWithOverlays } from "../overlays";
 import { colors, type ThemeColors } from "../theme";
+import { Button } from "./Button";
 import { isHovered } from "./interaction";
+import { RoundButton, Sheet } from "./Sheet";
 
 // Plain calendar dates as `YYYY-MM-DD`. The math runs in UTC, so the local time zone never shifts a day.
 
@@ -106,7 +105,7 @@ type CalendarSheetProps = {
   theme?: ThemeColors;
 };
 
-/** A month calendar in a bottom sheet (a centred card in the wide browser layout). A selected day closes it. */
+/** A month calendar in a sheet. A selected day closes it. */
 export function CalendarSheet({
   visible,
   value,
@@ -124,9 +123,6 @@ export function CalendarSheet({
   const [month, setMonth] = useState(() => monthStart(initial()));
   const [cursor, setCursor] = useState<string | null>(null);
   const [wasVisible, setWasVisible] = useState(visible);
-  const wide = useLayoutMode() === "sidebar";
-  const bottomInset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
-  useCloseWithOverlays(visible, onClose);
 
   // Each opening starts at the month of the value.
   if (visible !== wasVisible) {
@@ -174,21 +170,6 @@ export function CalendarSheet({
   const canNext = !maxDate || nextMonth <= maxDate;
   const yesterday = addDays(today, -1);
 
-  const navButton = (label: string, glyph: string, target: string, enabled: boolean) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: !enabled }}
-      disabled={!enabled}
-      onPress={() => setMonth(target)}
-      style={(state) => [styles.nav, isHovered(state) && { backgroundColor: theme.hover }, !enabled && styles.disabled]}
-    >
-      <Text allowFontScaling style={[styles.navText, { color: theme.ink }]}>
-        {glyph}
-      </Text>
-    </Pressable>
-  );
-
   const chip = (label: string, date: string) => {
     const enabled = inRange(date, minDate, maxDate);
     return (
@@ -200,12 +181,11 @@ export function CalendarSheet({
         onPress={() => select(date)}
         style={(state) => [
           styles.chip,
-          { borderColor: theme.accent },
-          isHovered(state) && { backgroundColor: theme.hover },
+          { backgroundColor: isHovered(state) ? theme.line : theme.fill },
           !enabled && styles.disabled,
         ]}
       >
-        <Text allowFontScaling style={[styles.chipText, { color: theme.accent }]}>
+        <Text allowFontScaling style={[styles.chipText, { color: theme.ink }]}>
           {label}
         </Text>
       </Pressable>
@@ -213,97 +193,85 @@ export function CalendarSheet({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={[styles.root, wide && styles.rootWide]}>
-        <Pressable accessibilityLabel="Close" style={styles.backdrop} onPress={onClose} />
-        <View accessibilityViewIsModal style={[
-            wide ? styles.card : [styles.sheet, { paddingBottom: Math.max(styles.sheet.paddingBottom, bottomInset) }],
-            { backgroundColor: theme.row },
-          ]}>
-          <Text allowFontScaling accessibilityRole="header" style={[styles.title, { color: theme.accent }]}>
-            {title}
-          </Text>
-          <View style={styles.header}>
-            {navButton("Previous month", "‹", prevMonth, canPrev)}
-            <Text allowFontScaling accessibilityRole="header" accessibilityLiveRegion="polite" style={[styles.month, { color: theme.ink }]}>
-              {format(month, locale, { month: "long", year: "numeric" })}
+    <Sheet
+      visible={visible}
+      title={title}
+      onClose={onClose}
+      footer={<Button label="Cancel" variant="text" onPress={onClose} theme={theme} />}
+      testID="calendar-sheet"
+      theme={theme}
+    >
+      <View style={styles.chips}>
+        {chip("Today", today)}
+        {chip("Yesterday", yesterday)}
+      </View>
+      <View style={styles.header}>
+        <Text allowFontScaling accessibilityRole="header" accessibilityLiveRegion="polite" style={[styles.month, { color: theme.ink }]}>
+          {format(month, locale, { month: "long", year: "numeric" })}
+        </Text>
+        <RoundButton icon="left" label="Previous month" disabled={!canPrev} onPress={() => setMonth(prevMonth)} theme={theme} />
+        <RoundButton icon="right" label="Next month" disabled={!canNext} onPress={() => setMonth(nextMonth)} theme={theme} />
+      </View>
+      <View style={styles.grid}>
+        <View style={styles.week}>
+          {days.slice(0, 7).map((day) => (
+            <Text key={day} allowFontScaling style={[styles.weekday, { color: theme.accent }]}>
+              {format(day, locale, { weekday: "short" })}
             </Text>
-            {navButton("Next month", "›", nextMonth, canNext)}
-          </View>
-          <View style={[styles.week, { borderBottomColor: theme.line }]}>
-            {days.slice(0, 7).map((day) => (
-              <Text key={day} allowFontScaling style={[styles.weekday, { color: theme.accent }]}>
-                {format(day, locale, { weekday: "short" })}
-              </Text>
-            ))}
-          </View>
-          {[0, 1, 2, 3, 4, 5].map((row) => (
-            <View key={row} style={styles.week}>
-              {days.slice(row * 7, row * 7 + 7).map((day) => {
-                const enabled = inRange(day, minDate, maxDate);
-                const selected = day === value;
-                const isToday = day === today;
-                const outside = day.slice(0, 7) !== month.slice(0, 7);
-                return (
-                  <Pressable
-                    key={day}
-                    testID={`day-${day}`}
-                    accessibilityRole="button"
-                    accessibilityLabel={dayAccessibilityLabel(day, locale)}
-                    accessibilityHint={isToday ? "Today" : undefined}
-                    accessibilityState={{ selected, disabled: !enabled }}
-                    aria-selected={selected}
-                    disabled={!enabled}
-                    onPress={() => select(day)}
-                    style={styles.cell}
-                  >
-                    {(state) => (
-                      <View
-                        testID={`day-${day}-mark`}
+          ))}
+        </View>
+        {[0, 1, 2, 3, 4, 5].map((row) => (
+          <View key={row} style={styles.week}>
+            {days.slice(row * 7, row * 7 + 7).map((day) => {
+              const enabled = inRange(day, minDate, maxDate);
+              const selected = day === value;
+              const isToday = day === today;
+              const outside = day.slice(0, 7) !== month.slice(0, 7);
+              return (
+                <Pressable
+                  key={day}
+                  testID={`day-${day}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={dayAccessibilityLabel(day, locale)}
+                  accessibilityHint={isToday ? "Today" : undefined}
+                  accessibilityState={{ selected, disabled: !enabled }}
+                  aria-selected={selected}
+                  disabled={!enabled}
+                  onPress={() => select(day)}
+                  style={styles.cell}
+                >
+                  {(state) => (
+                    <View
+                      testID={`day-${day}-mark`}
+                      style={[
+                        styles.mark,
+                        isHovered(state) && !selected && { backgroundColor: theme.fill },
+                        isToday && { borderColor: theme.accent },
+                        selected && { backgroundColor: theme.accent, borderColor: theme.accent },
+                        cursor === day && { borderColor: theme.ink, borderStyle: "dashed" },
+                      ]}
+                    >
+                      <Text
+                        allowFontScaling
                         style={[
-                          styles.mark,
-                          isHovered(state) && !selected && { backgroundColor: theme.hover },
-                          isToday && { borderColor: theme.accent },
-                          selected && { backgroundColor: theme.accent, borderColor: theme.accent },
-                          cursor === day && { borderColor: theme.ink, borderStyle: "dashed" },
+                          styles.dayText,
+                          { color: selected ? theme.paper : theme.ink },
+                          isToday && styles.todayText,
+                          outside && !selected && styles.outside,
+                          !enabled && styles.disabled,
                         ]}
                       >
-                        <Text
-                          allowFontScaling
-                          style={[
-                            styles.dayText,
-                            { color: selected ? theme.row : theme.ink },
-                            isToday && styles.todayText,
-                            outside && !selected && styles.outside,
-                            !enabled && styles.disabled,
-                          ]}
-                        >
-                          {Number(day.slice(8))}
-                        </Text>
-                      </View>
-                    )}
-                  </Pressable>
-                );
-              })}
-            </View>
-          ))}
-          <View style={[styles.footer, { borderTopColor: theme.line }]}>
-            {chip("Today", today)}
-            {chip("Yesterday", yesterday)}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Cancel"
-              onPress={onClose}
-              style={(state) => [styles.cancel, isHovered(state) && { backgroundColor: theme.hover }]}
-            >
-              <Text allowFontScaling style={[styles.cancelText, { color: theme.ink }]}>
-                Cancel
-              </Text>
-            </Pressable>
+                        {Number(day.slice(8))}
+                      </Text>
+                    </View>
+                  )}
+                </Pressable>
+              );
+            })}
           </View>
-        </View>
+        ))}
       </View>
-    </Modal>
+    </Sheet>
   );
 }
 
@@ -359,7 +327,7 @@ export function DateField({
   return (
     <View style={[styles.field, label !== undefined && [styles.labelled, { backgroundColor: theme.row, borderBottomColor: theme.line }]]}>
       {label !== undefined ? (
-        <Text allowFontScaling style={[styles.label, { color: theme.accent }]}>
+        <Text allowFontScaling style={[styles.label, { color: theme.ink }]}>
           {label}
         </Text>
       ) : null}
@@ -368,10 +336,13 @@ export function DateField({
         accessibilityRole="button"
         accessibilityLabel={`${name}, ${text}`}
         onPress={() => setOpenState(true)}
-        style={(state) => [styles.value, isHovered(state) && { backgroundColor: theme.hover }]}
+        style={(state) => [styles.value, isHovered(state) && { backgroundColor: theme.fill }]}
       >
         <Text allowFontScaling style={[styles.valueText, { color: empty ? theme.accent : theme.ink }]}>
           {text}
+        </Text>
+        <Text allowFontScaling style={[styles.chevron, { color: theme.accent }]}>
+          ›
         </Text>
       </Pressable>
       {allowEmpty && !empty ? (
@@ -380,7 +351,7 @@ export function DateField({
           accessibilityLabel={`Clear ${name}`}
           onPress={() => onChange("")}
           hitSlop={8}
-          style={(state) => [styles.clear, isHovered(state) && { backgroundColor: theme.hover }]}
+          style={(state) => [styles.clear, isHovered(state) && { backgroundColor: theme.fill }]}
         >
           <Text allowFontScaling style={[styles.clearText, { color: theme.accent }]}>
             Clear
@@ -404,69 +375,39 @@ export function DateField({
   );
 }
 
-const CELL = 40;
+const CELL = 38;
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
+  chips: {
+    flexDirection: "row",
+    gap: 8,
+    paddingHorizontal: 20,
+    paddingBottom: 12,
   },
-  rootWide: {
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 20,
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(0,0,0,0.35)",
-  },
-  // On a tablet the sheet keeps a phone-like width in the middle, away from the rounded screen corners.
-  sheet: {
-    marginTop: "auto",
-    width: "100%",
-    maxWidth: 520,
-    alignSelf: "center",
+  chip: {
+    borderRadius: 16,
+    paddingVertical: 7,
     paddingHorizontal: 12,
-    paddingBottom: 24,
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
   },
-  card: {
-    width: "100%",
-    maxWidth: 380,
-    paddingHorizontal: 12,
-    paddingBottom: 8,
-    borderRadius: 8,
-    overflow: "hidden",
-    shadowColor: "#3c2314",
-    shadowOpacity: 0.35,
-    shadowRadius: 30,
-    shadowOffset: { width: 0, height: 10 },
-  },
-  title: {
+  chipText: {
     fontSize: 13,
-    paddingTop: 14,
-    paddingHorizontal: 4,
+    fontWeight: "500",
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 6,
-  },
-  nav: {
-    width: 44,
-    height: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 22,
-  },
-  navText: {
-    fontSize: 28,
-    lineHeight: 32,
+    gap: 8,
+    paddingLeft: 26,
+    paddingRight: 20,
+    paddingBottom: 8,
   },
   month: {
-    fontSize: 18,
+    flex: 1,
+    fontSize: 15,
     fontWeight: "600",
+  },
+  grid: {
+    paddingHorizontal: 14,
   },
   week: {
     flexDirection: "row",
@@ -474,12 +415,13 @@ const styles = StyleSheet.create({
   weekday: {
     flex: 1,
     textAlign: "center",
-    fontSize: 12,
+    fontSize: 11,
+    fontWeight: "500",
     paddingBottom: 6,
   },
   cell: {
     flex: 1,
-    height: CELL + 4,
+    height: CELL + 2,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -504,54 +446,36 @@ const styles = StyleSheet.create({
   disabled: {
     opacity: 0.25,
   },
-  footer: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 8,
-    paddingTop: 10,
-    borderTopWidth: 1,
-  },
-  chip: {
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingVertical: 5,
-    paddingHorizontal: 12,
-    marginRight: 8,
-  },
-  chipText: {
-    fontSize: 14,
-  },
-  cancel: {
-    marginLeft: "auto",
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 4,
-  },
-  cancelText: {
-    fontSize: 15,
-  },
   field: {
     flexDirection: "row",
     alignItems: "center",
   },
   labelled: {
-    minHeight: 48,
+    minHeight: 52,
     paddingVertical: 6,
     paddingHorizontal: 14,
     borderBottomWidth: 1,
   },
   label: {
-    width: 84,
-    fontSize: 13,
+    fontSize: 15,
   },
   value: {
     flex: 1,
-    minHeight: 24,
-    justifyContent: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 8,
+    minHeight: 32,
     borderRadius: 4,
   },
   valueText: {
-    fontSize: 16,
+    fontSize: 15,
+    fontWeight: "500",
+    flexShrink: 1,
+    textAlign: "right",
+  },
+  chevron: {
+    fontSize: 20,
   },
   clear: {
     marginLeft: 8,

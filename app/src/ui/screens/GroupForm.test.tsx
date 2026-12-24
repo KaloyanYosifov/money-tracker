@@ -57,7 +57,7 @@ function saveButton() {
 describe("GroupForm", () => {
   it("saves the name, target, band, buy asset and members of a new group", async () => {
     const onClose = jest.fn();
-    await render(<GroupForm id={null} platform="ios" onClose={onClose} />);
+    await render(<GroupForm id={null} onClose={onClose} />);
 
     await fireEvent.changeText(screen.getByLabelText("Name"), "Value");
     await fireEvent.changeText(screen.getByLabelText("Target %"), "20");
@@ -78,7 +78,7 @@ describe("GroupForm", () => {
   });
 
   it("shows the field errors and saves nothing", async () => {
-    await render(<GroupForm id={null} platform="ios" onClose={jest.fn()} />);
+    await render(<GroupForm id={null} onClose={jest.fn()} />);
 
     await fireEvent.changeText(screen.getByLabelText("Target %"), "101");
     await fireEvent.changeText(screen.getByLabelText("Band %"), "5.555");
@@ -91,7 +91,7 @@ describe("GroupForm", () => {
 
   it("shows the group of an asset in another group, and a check moves it", async () => {
     mockSaveGroup.mockResolvedValue({ ok: true, id: "g1" });
-    await render(<GroupForm id="g1" platform="ios" onClose={jest.fn()} />);
+    await render(<GroupForm id="g1" onClose={jest.fn()} />);
 
     expect(screen.getByLabelText("Name").props.value).toBe("Core");
     expect(screen.getByTestId("group-member-aaa").props.accessibilityState).toMatchObject({ checked: true });
@@ -113,18 +113,18 @@ describe("GroupForm", () => {
 
   it("deletes the group after a confirmation", async () => {
     const onClose = jest.fn();
-    await render(<GroupForm id="g1" platform="ios" onClose={onClose} />);
+    await render(<GroupForm id="g1" onClose={onClose} />);
 
     await fireEvent.press(screen.getByTestId("group-delete"));
 
-    expect(mockConfirm).toHaveBeenCalledWith("Delete this group and its rules", "Delete");
+    expect(mockConfirm).toHaveBeenCalledWith("The rules of this group go too. You cannot undo this", "Delete group");
     expect(mockDeleteGroup).toHaveBeenCalledWith(expect.anything(), "g1");
     expect(onClose).toHaveBeenCalled();
   });
 
   it("does not delete when the user cancels", async () => {
     mockConfirm.mockResolvedValue(false);
-    await render(<GroupForm id="g1" platform="ios" onClose={jest.fn()} />);
+    await render(<GroupForm id="g1" onClose={jest.fn()} />);
 
     await fireEvent.press(screen.getByTestId("group-delete"));
 

@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import type { InstrumentKind, InstrumentsApi, InstrumentsError, SearchResult } from "../../data/instrumentsApi";
 import { useShortcuts } from "../../hooks/useShortcuts";
+import { EmptyState } from "../components/EmptyState";
+import { FormField } from "../components/FormField";
+import { FormSheet } from "../components/FormSheet";
 import { isHovered } from "../components/interaction";
-import { useBottomInset } from "../nav/bottomInset";
+import { SheetBox } from "../components/Sheet";
 import type { ThemeColors } from "../theme";
-import { FormField, formStyles, keyboardAppearance, useScreenSettings } from "./manage";
+import { formStyles, keyboardAppearance, useScreenSettings } from "./manage";
 
 export const SEARCH_DELAY_MS = 300;
 const MIN_QUERY = 2;
@@ -40,7 +43,6 @@ function resultLine(result: SearchResult): string {
 /** Search on Yahoo Finance and add an asset. Needs the network. */
 export function AddInstrumentScreen({ api, onCancel, onAdded }: Props) {
   const { theme } = useScreenSettings();
-  const bottomInset = useBottomInset();
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState<Search>({ state: "idle" });
   const [adding, setAdding] = useState<string | null>(null);
@@ -90,63 +92,36 @@ export function AddInstrumentScreen({ api, onCancel, onAdded }: Props) {
   const offline = shown.state === "failed" && shown.error === "network";
 
   return (
-    <View style={[formStyles.screen, { backgroundColor: theme.paper }]}>
-      <View style={[styles.header, { borderBottomColor: theme.line }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Cancel"
-          onPress={onCancel}
-          hitSlop={8}
-          style={(state) => [styles.headerButton, (isHovered(state) || state.pressed) && { backgroundColor: theme.hover }]}
-        >
-          <Text allowFontScaling style={[styles.headerText, { color: theme.ink }]}>
-            ‹ Cancel
-          </Text>
-        </Pressable>
-        <Text allowFontScaling accessibilityRole="header" numberOfLines={1} style={[styles.title, { color: theme.ink }]}>
-          Add asset
-        </Text>
-        <View style={styles.headerSpacer} />
-      </View>
-
-      <FormField label="Name or ticker" theme={theme}>
-        <TextInput
-          accessibilityLabel="Name or ticker"
-          allowFontScaling
-          autoFocus
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          keyboardAppearance={keyboardAppearance(theme)}
-          placeholder="Apple, VWCE, BTC"
-          placeholderTextColor={theme.accent}
-          value={query}
-          onChangeText={setQuery}
-          style={[formStyles.input, { color: theme.ink }]}
-        />
-      </FormField>
-
-      {addError ? (
-        <Text allowFontScaling accessibilityRole="alert" style={[formStyles.error, { color: theme.listRed }]}>
-          {addError}
-        </Text>
-      ) : null}
+    <FormSheet title="Add asset" onClose={onCancel} error={addError} theme={theme}>
+      <SheetBox theme={theme}>
+        <FormField label="Name or ticker" icon="search" theme={theme}>
+          <TextInput
+            accessibilityLabel="Name or ticker"
+            allowFontScaling
+            autoFocus
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
+            keyboardAppearance={keyboardAppearance(theme)}
+            placeholder="Apple, VWCE, BTC"
+            placeholderTextColor={theme.accent}
+            value={query}
+            onChangeText={setQuery}
+            style={[formStyles.input, { color: theme.ink }]}
+          />
+        </FormField>
+      </SheetBox>
 
       {offline ? (
-        <View style={styles.empty}>
-          <Text allowFontScaling style={[styles.emptyTitle, { color: theme.ink }]}>
-            Search needs a connection
-          </Text>
-          <Text allowFontScaling style={[styles.emptyText, { color: theme.accent }]}>
-            You are offline. Trades for assets that you already hold work offline.
-          </Text>
-        </View>
+        <EmptyState
+          title="Search needs a connection"
+          text="You are offline. Trades for assets that you already hold work offline."
+          theme={theme}
+        />
       ) : (
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 + bottomInset }}>
-          <Results search={shown} adding={adding} theme={theme} onPick={(result) => void add(result)} />
-        </ScrollView>
+        <Results search={shown} adding={adding} theme={theme} onPick={(result) => void add(result)} />
       )}
-    </View>
+    </FormSheet>
   );
 }
 
@@ -174,43 +149,40 @@ function Results({
   }
   return (
     <>
-      <Text allowFontScaling accessibilityRole="header" style={[styles.section, { color: theme.accent }]}>
-        Results from Yahoo Finance
-      </Text>
       {search.results.length === 0 ? (
-        <Text allowFontScaling style={[styles.message, { color: theme.accent }]}>
-          No results. Try the ticker, for example AAPL.
-        </Text>
+        <EmptyState title="No results" text="Try the ticker, for example AAPL." theme={theme} />
       ) : (
-        search.results.map((result) => {
-          const line = resultLine(result);
-          return (
-            <Pressable
-              key={result.symbol}
-              accessibilityRole="button"
-              accessibilityLabel={`${result.name}, ${line}`}
-              disabled={adding !== null}
-              onPress={() => onPick(result)}
-              style={(state) => [
-                styles.row,
-                {
-                  backgroundColor: state.pressed ? theme.line : isHovered(state) ? theme.hover : theme.row,
-                  borderBottomColor: theme.line,
-                },
-              ]}
-            >
-              <View style={styles.rowMain}>
-                <Text allowFontScaling style={[styles.rowTitle, { color: theme.ink }]}>
-                  {result.name}
-                </Text>
-                <Text allowFontScaling style={[styles.rowSub, { color: theme.accent }]}>
-                  {line}
-                </Text>
-              </View>
-              {adding === result.symbol ? <ActivityIndicator color={theme.accent} /> : null}
-            </Pressable>
-          );
-        })
+        <SheetBox title="Results from Yahoo Finance" theme={theme}>
+          {search.results.map((result) => {
+            const line = resultLine(result);
+            return (
+              <Pressable
+                key={result.symbol}
+                accessibilityRole="button"
+                accessibilityLabel={`${result.name}, ${line}`}
+                disabled={adding !== null}
+                onPress={() => onPick(result)}
+                style={(state) => [
+                  styles.row,
+                  {
+                    backgroundColor: isHovered(state) || state.pressed ? theme.fill : "transparent",
+                    borderBottomColor: theme.line,
+                  },
+                ]}
+              >
+                <View style={styles.rowMain}>
+                  <Text allowFontScaling style={[styles.rowTitle, { color: theme.ink }]}>
+                    {result.name}
+                  </Text>
+                  <Text allowFontScaling style={[styles.rowSub, { color: theme.accent }]}>
+                    {line}
+                  </Text>
+                </View>
+                {adding === result.symbol ? <ActivityIndicator color={theme.accent} /> : null}
+              </Pressable>
+            );
+          })}
+        </SheetBox>
       )}
       <Text allowFontScaling style={[styles.message, { color: theme.accent }]}>
         Pick a result to add it and enter your first trade.
@@ -220,40 +192,6 @@ function Results({
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    minHeight: 58,
-    paddingHorizontal: 14,
-    borderBottomWidth: 1,
-  },
-  headerButton: {
-    minHeight: 44,
-    minWidth: 96,
-    paddingHorizontal: 8,
-    borderRadius: 22,
-    justifyContent: "center",
-  },
-  headerText: {
-    fontSize: 18,
-  },
-  title: {
-    flex: 1,
-    fontSize: 20,
-    textAlign: "center",
-  },
-  headerSpacer: {
-    minWidth: 96,
-  },
-  section: {
-    fontSize: 13,
-    fontWeight: "600",
-    letterSpacing: 1,
-    textTransform: "uppercase",
-    paddingHorizontal: 14,
-    paddingTop: 16,
-    paddingBottom: 6,
-  },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -267,7 +205,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   rowTitle: {
-    fontSize: 17,
+    fontSize: 15,
   },
   rowSub: {
     fontSize: 12,
@@ -276,26 +214,10 @@ const styles = StyleSheet.create({
   message: {
     fontSize: 13,
     lineHeight: 18,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingHorizontal: 24,
+    paddingBottom: 12,
   },
   loading: {
-    marginTop: 24,
-  },
-  empty: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 32,
-    gap: 12,
-  },
-  emptyTitle: {
-    fontSize: 20,
-    fontWeight: "600",
-  },
-  emptyText: {
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: "center",
+    marginVertical: 24,
   },
 });

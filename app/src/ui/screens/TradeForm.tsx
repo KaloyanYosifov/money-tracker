@@ -1,6 +1,6 @@
 import { usePowerSync, useQuery } from "@powersync/react";
 import { useEffect, useRef, useState } from "react";
-import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { StyleSheet, Text, TextInput, View } from "react-native";
 
 import { deleteTrade, saveTrade } from "../../data/mutations";
 import { useInstrument, type InstrumentDetail, type TradeRow } from "../../data/portfolio";
@@ -11,20 +11,20 @@ import { deleteError, sellError } from "../../domain/portfolio";
 import { normalizeDecimal, validateTrade, type FieldError, type TradeInput } from "../../domain/validation";
 import type { Trade } from "../../generated/schema";
 import { useShortcuts } from "../../hooks/useShortcuts";
+import { Badge } from "../components/Badge";
+import { Button } from "../components/Button";
 import { DateField } from "../components/DateField";
+import { FormField } from "../components/FormField";
+import { FormSheet } from "../components/FormSheet";
+import { NoteField } from "../components/NoteField";
 import { SegmentedControl } from "../components/SegmentedControl";
-import { useBottomInset } from "../nav/bottomInset";
+import { SheetBox } from "../components/Sheet";
 import type { ThemeColors } from "../theme";
 import {
-  defaultPlatform,
-  FormAction,
-  FormField,
-  FormHeader,
   FormNote,
   formStyles,
   keyboardAppearance,
   useScreenSettings,
-  type ScreenPlatform,
 } from "./manage";
 import { shortDate } from "./Portfolio";
 
@@ -42,14 +42,13 @@ type Props = {
   /** null opens an empty form for instrumentId. */
   id: string | null;
   instrumentId?: string;
-  platform?: ScreenPlatform;
   locale?: string;
   today?: string;
   onClose: () => void;
 };
 
 /** Loads the trade and its instrument, then shows the form for a new or an existing trade. */
-export function TradeForm({ id, instrumentId, platform, locale, today, onClose }: Props) {
+export function TradeForm({ id, instrumentId, locale, today, onClose }: Props) {
   const { settings, theme } = useScreenSettings();
   const trade = useQuery<TradeRow>(
     "SELECT id, instrument_id, side, date, quantity, price, fee, note FROM trades WHERE id = ?",
@@ -71,14 +70,12 @@ export function TradeForm({ id, instrumentId, platform, locale, today, onClose }
 
   if (loading || (id && !existing)) return null;
 
-  const resolvedPlatform = platform ?? defaultPlatform();
   if (!detail) {
     // A new asset shows here only after the next sync.
     return (
-      <View style={[formStyles.screen, { backgroundColor: theme.paper }]}>
-        <FormHeader title="New trade" platform={resolvedPlatform} canSave={false} onCancel={onClose} onSave={() => {}} theme={theme} />
+      <FormSheet title="New trade" onClose={onClose} theme={theme}>
         <FormNote text="The asset is not on this device yet. It shows after the next sync." theme={theme} />
-      </View>
+      </FormSheet>
     );
   }
 
@@ -87,7 +84,6 @@ export function TradeForm({ id, instrumentId, platform, locale, today, onClose }
       key={existing?.id ?? "new"}
       existing={existing}
       detail={detail}
-      platform={resolvedPlatform}
       locale={locale}
       today={today ?? localToday()}
       weekStartDay={settings?.week_start_day ?? 1}
@@ -115,7 +111,6 @@ function quantityText(text: string): string {
 function TradeFormBody({
   existing,
   detail,
-  platform,
   locale,
   today,
   weekStartDay,
@@ -124,7 +119,6 @@ function TradeFormBody({
 }: {
   existing: TradeRow | undefined;
   detail: InstrumentDetail;
-  platform: ScreenPlatform;
   locale?: string;
   today: string;
   weekStartDay: number;
@@ -132,7 +126,6 @@ function TradeFormBody({
   onClose: () => void;
 }) {
   const db = usePowerSync();
-  const bottomInset = useBottomInset();
   const { instrument, holding } = detail;
   const currency = holding.quoteCurrency;
   const initialDate = existing?.date ?? today;
@@ -235,7 +228,7 @@ function TradeFormBody({
       setDeleteBlocked(`You cannot delete this trade. ${laterSellText(blocked.sell, blocked.held)}`);
       return;
     }
-    if (!(await confirmDialog("Delete this trade", "Delete"))) return;
+    if (!(await confirmDialog("You cannot undo this", "Delete trade"))) return;
     const result = await deleteTrade(db, existing.id);
     if (!result.ok) {
       const error = result.errors[0];
@@ -265,58 +258,50 @@ function TradeFormBody({
   const keyboard = keyboardAppearance(theme);
   const inputStyle = [formStyles.input, { color: theme.ink }];
   const priceLabel = `Price per ${instrument.kind === "crypto" ? "coin" : "share"} (${currency})`;
-  const instrumentError = serverErrors.find((e) => e.field === "instrument_id");
+  const instrumentError = serverErrors.some((e) => e.field === "instrument_id");
+  const formError = instrumentError
+    ? "This asset is no longer on this device."
+    : failed
+      ? "Could not save. Try again."
+      : deleteBlocked;
 
   return (
-    <View style={[formStyles.screen, { backgroundColor: theme.paper }]}>
-      <FormHeader
-        title={existing ? "Edit trade" : "New trade"}
-        platform={platform}
-        canSave={!saving && held === null}
-        onCancel={onClose}
-        onSave={() => void save()}
-        saveTestID="trade-save"
-        theme={theme}
-      />
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        automaticallyAdjustKeyboardInsets
-        contentContainerStyle={[formStyles.content, { paddingBottom: formStyles.content.paddingBottom + bottomInset }]}
-      >
-        <View style={[styles.card, { backgroundColor: theme.row, borderBottomColor: theme.line }]}>
-          <View style={styles.titleRow}>
-            <Text allowFontScaling style={[styles.title, { color: theme.ink }]}>
-              {instrument.name}
-            </Text>
-            <Text allowFontScaling style={[styles.badge, { color: theme.accent, borderColor: theme.accent }]}>
-              {currency}
-            </Text>
-          </View>
-          <Text allowFontScaling style={[styles.sub, { color: theme.accent }]}>
-            {`${holding.symbol} · You hold ${fromFixed(holding.quantity)}`}
+    <FormSheet
+      title={existing ? "Edit trade" : "New trade"}
+      onClose={onClose}
+      onSave={() => void save()}
+      canSave={!saving && held === null}
+      saveTestID="trade-save"
+      error={formError}
+      actions={existing ? <Button testID="trade-delete" label="Delete" variant="dangerText" onPress={() => void remove()} theme={theme} /> : null}
+      theme={theme}
+    >
+      <View style={styles.asset}>
+        <View style={styles.titleRow}>
+          <Text allowFontScaling style={[styles.title, { color: theme.ink }]}>
+            {instrument.name}
           </Text>
+          <Badge label={currency} theme={theme} />
         </View>
+        <Text allowFontScaling style={[styles.sub, { color: theme.accent }]}>
+          {`${holding.symbol} · You hold ${fromFixed(holding.quantity)}`}
+        </Text>
+      </View>
 
-        {failed || instrumentError ? (
-          <Text allowFontScaling accessibilityRole="alert" style={[formStyles.error, { color: theme.listRed }]}>
-            {instrumentError ? "This asset is no longer on this device." : "Could not save. Try again."}
-          </Text>
-        ) : null}
+      <View style={formStyles.typeBar}>
+        <SegmentedControl
+          options={SIDES}
+          value={side}
+          onChange={(next) => {
+            setSide(next);
+            touch("side");
+          }}
+          theme={theme}
+        />
+      </View>
 
-        <View style={formStyles.typeBar}>
-          <SegmentedControl
-            options={SIDES}
-            value={side}
-            onChange={(next) => {
-              setSide(next);
-              touch("side");
-            }}
-            theme={theme}
-          />
-        </View>
-
-        <FormField label="Date" error={message("date")} theme={theme}>
+      <SheetBox theme={theme}>
+        <FormField label="Date" icon="calendar" error={message("date")} theme={theme}>
           <DateField
             testID="trade-date"
             value={date}
@@ -330,7 +315,7 @@ function TradeFormBody({
           />
         </FormField>
 
-        <FormField label="Quantity" error={message("quantity")} errorTestID="error-quantity" theme={theme}>
+        <FormField label="Quantity" icon="count" hint="Fractions allowed" error={message("quantity")} errorTestID="error-quantity" theme={theme}>
           <TextInput
             testID="trade-quantity"
             accessibilityLabel="Quantity"
@@ -349,10 +334,15 @@ function TradeFormBody({
             }}
             style={inputStyle}
           />
-          {message("quantity") ? null : <Hint text="Fractions allowed" theme={theme} />}
         </FormField>
 
-        <FormField label={priceLabel} error={message("price")} theme={theme}>
+        <FormField
+          label={priceLabel}
+          icon="tag"
+          hint={priceCloseDate !== null ? `Close of ${shortDate(priceCloseDate, true)}. You can change it.` : undefined}
+          error={message("price")}
+          theme={theme}
+        >
           <TextInput
             testID="trade-price"
             accessibilityLabel={priceLabel}
@@ -371,12 +361,9 @@ function TradeFormBody({
             }}
             style={inputStyle}
           />
-          {priceCloseDate !== null && !message("price") ? (
-            <Hint text={`Close of ${shortDate(priceCloseDate, true)}. You can change it.`} theme={theme} />
-          ) : null}
         </FormField>
 
-        <FormField label={`Fee (${currency})`} error={message("fee")} theme={theme}>
+        <FormField label={`Fee (${currency})`} icon="amount" error={message("fee")} theme={theme}>
           <TextInput
             testID="trade-fee"
             accessibilityLabel={`Fee (${currency})`}
@@ -396,47 +383,24 @@ function TradeFormBody({
           />
         </FormField>
 
-        <FormField label="Note" error={message("note")} theme={theme}>
-          <TextInput
-            accessibilityLabel="Note"
-            allowFontScaling
-            multiline
-            placeholder="Optional"
-            placeholderTextColor={theme.accent}
-            keyboardAppearance={keyboard}
-            value={note}
-            onChangeText={(text) => {
-              setNote(text);
-              touch("note");
-            }}
-            style={inputStyle}
-          />
-        </FormField>
-
-        {deleteBlocked ? (
-          <Text allowFontScaling accessibilityRole="alert" style={[formStyles.error, { color: theme.listRed }]}>
-            {deleteBlocked}
-          </Text>
-        ) : null}
-        {existing ? <FormAction testID="trade-delete" label="Delete" onPress={() => void remove()} color={theme.listRed} /> : null}
-      </ScrollView>
-    </View>
-  );
-}
-
-function Hint({ text, theme }: { text: string; theme: ThemeColors }) {
-  return (
-    <Text allowFontScaling style={[styles.hint, { color: theme.accent }]}>
-      {text}
-    </Text>
+      </SheetBox>
+      <NoteField
+        value={note}
+        onChangeText={(text) => {
+          setNote(text);
+          touch("note");
+        }}
+        error={message("note")}
+        theme={theme}
+      />
+    </FormSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
+  asset: {
+    paddingHorizontal: 20,
+    paddingBottom: 14,
   },
   titleRow: {
     flexDirection: "row",
@@ -447,21 +411,8 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontSize: 20,
   },
-  badge: {
-    fontSize: 11,
-    fontWeight: "600",
-    letterSpacing: 0.5,
-    borderWidth: 1,
-    borderRadius: 4,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-  },
   sub: {
     fontSize: 12,
     marginTop: 2,
-  },
-  hint: {
-    fontSize: 12,
-    marginTop: 4,
   },
 });

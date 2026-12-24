@@ -9,7 +9,7 @@ type Props = {
   theme?: ThemeColors;
 };
 
-/** A grey section header with its rows, as in Settings and the transaction form. */
+/** A tinted section header with its rows, as in Settings. A sheet uses SheetBox. */
 export function GroupedSection({ title, children, theme = colors.light }: Props) {
   return (
     <View style={styles.section}>
@@ -17,7 +17,7 @@ export function GroupedSection({ title, children, theme = colors.light }: Props)
         <Text
           allowFontScaling
           accessibilityRole="header"
-          style={[styles.header, { borderColor: theme.line, color: theme.ink }]}
+          style={[styles.header, { backgroundColor: theme.groupHeader, borderColor: theme.line, color: theme.ink }]}
         >
           {title}
         </Text>
@@ -32,7 +32,6 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   header: {
-    backgroundColor: "rgba(0,0,0,0.08)",
     fontSize: 13,
     paddingVertical: 7,
     paddingHorizontal: 14,

@@ -100,7 +100,7 @@ async function renderForm(props: Partial<Parameters<typeof TransactionForm>[0]> 
   const onClose = jest.fn();
   await render(
     <UndoProvider db={{ execute }}>
-      <TransactionForm id={null} platform="ios" locale="en-GB" today={TODAY} onClose={onClose} {...props} />
+      <TransactionForm id={null} locale="en-GB" today={TODAY} onClose={onClose} {...props} />
     </UndoProvider>,
   );
   return onClose;
@@ -416,7 +416,7 @@ describe("TransactionForm", () => {
     const onClose = jest.fn();
     const ui = () => (
       <UndoProvider db={{ execute }}>
-        <TransactionForm id={gymOct} platform="ios" locale="en-GB" today={TODAY} onClose={onClose} />
+        <TransactionForm id={gymOct} locale="en-GB" today={TODAY} onClose={onClose} />
       </UndoProvider>
     );
     await render(ui());
@@ -481,19 +481,10 @@ describe("TransactionForm", () => {
     expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
   });
 
-  it("shows Cancel and Save on iOS", async () => {
+  it("shows ✕ and Save on a phone", async () => {
     const onClose = await renderForm();
 
     expect(screen.getByText("Save")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
-    expect(onClose).toHaveBeenCalled();
-  });
-
-  it("shows ✕ and SAVE on the web", async () => {
-    const onClose = await renderForm({ platform: "web" });
-
-    expect(screen.getByText("SAVE")).toBeTruthy();
-    expect(screen.getByText("✕")).toBeTruthy();
     expect(screen.queryByText("Cancel")).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalled();

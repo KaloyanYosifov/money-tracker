@@ -72,7 +72,7 @@ name: Every screen, and a decimal amount
       text: New Category
     timeout: 10000
 - tapOn:
-    text: Cancel
+    text: Close
 
 # Accounts and the transfer form.
 - tapOn:
@@ -85,7 +85,7 @@ name: Every screen, and a decimal amount
       text: New Transfer
     timeout: 10000
 - tapOn:
-    text: Cancel
+    text: Close
 
 # Settings, the currency symbol and Devices.
 - tapOn:

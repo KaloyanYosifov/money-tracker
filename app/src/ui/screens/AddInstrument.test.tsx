@@ -130,11 +130,11 @@ describe("AddInstrumentScreen", () => {
     expect(onAdded).not.toHaveBeenCalled();
   });
 
-  it("closes with Cancel", async () => {
+  it("closes with ✕", async () => {
     const onCancel = jest.fn();
     await render(<AddInstrumentScreen api={fakeApi()} onCancel={onCancel} onAdded={jest.fn()} />);
 
-    await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }));
 
     expect(onCancel).toHaveBeenCalled();
   });

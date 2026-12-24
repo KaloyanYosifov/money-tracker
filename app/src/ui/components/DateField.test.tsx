@@ -234,7 +234,7 @@ describe("CalendarSheet", () => {
         <CalendarSheet visible value="2026-10-15" onChange={jest.fn()} onClose={jest.fn()} locale={locale} today={TODAY} />
       </SafeAreaInsetsContext.Provider>,
     );
-    const sheet = screen.getByRole("header", { name: "Date" }).parent!;
+    const sheet = screen.getByTestId("calendar-sheet");
     expect(flatStyle(sheet)).toEqual(
       expect.objectContaining({ paddingBottom: 34, width: "100%", maxWidth: 520, alignSelf: "center" }),
     );

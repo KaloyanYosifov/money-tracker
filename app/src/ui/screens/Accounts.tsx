@@ -1,6 +1,6 @@
 import { usePowerSync, useQuery } from "@powersync/react";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { archiveAccount, deleteAccount, restoreAccount, saveAccount } from "../../data/mutations";
 import { useAccountBalances } from "../../data/queries";
@@ -9,19 +9,19 @@ import { amountInputText, formatAmount, parseSignedAmount } from "../../domain/m
 import { validateAccount } from "../../domain/validation";
 import type { Account } from "../../generated/schema";
 import { useShortcuts } from "../../hooks/useShortcuts";
+import { Button } from "../components/Button";
+import { FormField } from "../components/FormField";
+import { FormSheet } from "../components/FormSheet";
 import { isHovered } from "../components/interaction";
 import { PaperBar } from "../components/PaperBar";
+import { SheetBox } from "../components/Sheet";
 import { ThemedSwitch } from "../components/ThemedSwitch";
-import { useBottomInset } from "../nav/bottomInset";
 import { Texture } from "../Texture";
 import { paperTint, type ThemeColors } from "../theme";
 import { spokenAmount } from "./Chalkboard";
 import {
   ColorPalette,
   defaultPlatform,
-  FormAction,
-  FormField,
-  FormHeader,
   FormNote,
   formStyles,
   keyboardAppearance,
@@ -125,14 +125,13 @@ export function AccountsScreen({ platform, onOpen, onNew, onTransfer }: ScreenPr
 type FormProps = {
   /** null opens an empty form. */
   id: string | null;
-  platform?: ScreenPlatform;
   /** A sync problem of this record: the form shows the rejected data, and a save removes the problem. */
   problemId?: string;
   onClose: () => void;
 };
 
 /** The form for a new or an existing account. */
-export function AccountForm({ id, platform, problemId, onClose }: FormProps) {
+export function AccountForm({ id, problemId, onClose }: FormProps) {
   const { settings, theme } = useScreenSettings();
   const account = useQuery<Account>("SELECT * FROM accounts WHERE id = ?", [id ?? ""]);
   const usage = useQuery<{ used: number }>(
@@ -150,7 +149,6 @@ export function AccountForm({ id, platform, problemId, onClose }: FormProps) {
       existing={existing}
       used={Boolean(usage.data[0]?.used)}
       currency={settings?.currency_code ?? "EUR"}
-      platform={platform ?? defaultPlatform()}
       theme={theme}
       problemId={problemId}
       onClose={onClose}
@@ -162,7 +160,6 @@ function AccountFormBody({
   existing,
   used,
   currency,
-  platform,
   theme,
   problemId,
   onClose,
@@ -170,12 +167,10 @@ function AccountFormBody({
   existing: Account | undefined;
   used: boolean;
   currency: string;
-  platform: ScreenPlatform;
   theme: ThemeColors;
   problemId?: string;
   onClose: () => void;
 }) {
-  const bottomInset = useBottomInset();
   const db = usePowerSync();
   const [name, setName] = useState(existing?.name ?? "");
   const [color, setColor] = useState(existing?.color ?? PALETTE[0].hex);
@@ -235,29 +230,56 @@ function AccountFormBody({
   });
 
   return (
-    <View style={[formStyles.screen, { backgroundColor: theme.paper }]}>
-      <FormHeader
-        title={existing ? "Edit Account" : "New Account"}
-        platform={platform}
-        canSave={canSave}
-        onCancel={onClose}
-        onSave={() => void save()}
-        theme={theme}
-      />
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        // iOS: the keyboard would cover the lower fields. The insets let them scroll above it.
-        automaticallyAdjustKeyboardInsets
-        contentContainerStyle={[formStyles.content, { paddingBottom: formStyles.content.paddingBottom + bottomInset }]}
-      >
-        {failed ? (
-          <Text allowFontScaling accessibilityRole="alert" style={[formStyles.error, { color: theme.listRed }]}>
-            Could not save. Try again.
-          </Text>
-        ) : null}
+    <FormSheet
+      title={existing ? "Edit Account" : "New Account"}
+      onClose={onClose}
+      onSave={() => void save()}
+      canSave={canSave}
+      error={failed ? "Could not save. Try again." : null}
+      actions={
+        <>
+          {existing?.archived_at ? (
+            <Button
+              label="Restore"
+              variant="text"
+              onPress={() =>
+                void run(async () => {
+                  await restoreAccount(db, existing.id);
+                  return true;
+                })
+              }
+              theme={theme}
+            />
+          ) : null}
+          {existing && !existing.archived_at ? (
+            <Button
+              label="Archive"
+              variant="text"
+              onPress={() =>
+                void run(async () => {
+                  await archiveAccount(db, existing.id);
+                  return true;
+                })
+              }
+              theme={theme}
+            />
+          ) : null}
+          {existing && !used ? (
+            <Button
+              label="Delete"
+              variant="dangerText"
+              onPress={() => void run(async () => (await deleteAccount(db, existing.id)).ok)}
+              theme={theme}
+            />
+          ) : null}
+        </>
+      }
+      theme={theme}
+    >
+      <SheetBox theme={theme}>
         <FormField
           label="Name"
+          icon="text"
           error={
             nameSaveError ??
             (nameTouched && nameError ? (nameError.code === "too_long" ? "Too long" : "Required") : undefined)
@@ -280,6 +302,7 @@ function AccountFormBody({
         </FormField>
         <FormField
           label="Opening balance"
+          icon="amount"
           error={openingBalance === null ? "Not a valid amount" : undefined}
           theme={theme}
         >
@@ -297,10 +320,10 @@ function AccountFormBody({
             style={[formStyles.input, { color: theme.ink }]}
           />
         </FormField>
-        <FormField label="Colour" theme={theme}>
+        <FormField label="Colour" stacked theme={theme}>
           <ColorPalette value={color} onChange={setColor} theme={theme} />
         </FormField>
-        <View style={[styles.switchRow, { backgroundColor: theme.row, borderBottomColor: theme.line }]}>
+        <View style={[styles.switchRow, { borderBottomColor: theme.line }]}>
           <View style={styles.switchLabel}>
             <Text allowFontScaling style={[styles.switchTitle, { color: theme.ink }]}>
               Exclude from net worth
@@ -317,40 +340,9 @@ function AccountFormBody({
             theme={theme}
           />
         </View>
-        {existing && existing.archived_at ? (
-          <FormAction
-            label="Restore"
-            color={theme.accent}
-            onPress={() =>
-              void run(async () => {
-                await restoreAccount(db, existing.id);
-                return true;
-              })
-            }
-          />
-        ) : null}
-        {existing && !existing.archived_at ? (
-          <FormAction
-            label="Archive"
-            color={theme.accent}
-            onPress={() =>
-              void run(async () => {
-                await archiveAccount(db, existing.id);
-                return true;
-              })
-            }
-          />
-        ) : null}
-        {existing && !used ? (
-          <FormAction
-            label="Delete"
-            color={theme.listRed}
-            onPress={() => void run(async () => (await deleteAccount(db, existing.id)).ok)}
-          />
-        ) : null}
-        {existing && used ? <FormNote text="Used by transactions: archive it instead of deleting." theme={theme} /> : null}
-      </ScrollView>
-    </View>
+      </SheetBox>
+      {existing && used ? <FormNote text="Used by transactions: archive it instead of deleting." theme={theme} /> : null}
+    </FormSheet>
   );
 }
 
@@ -407,7 +399,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   switchTitle: {
-    fontSize: 16,
+    fontSize: 15,
   },
   switchHint: {
     fontSize: 13,

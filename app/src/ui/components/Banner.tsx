@@ -1,6 +1,7 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
 import { colors, type ThemeColors } from "../theme";
+import { Button } from "./Button";
 
 type Props = {
   title: string;
@@ -26,17 +27,7 @@ export function Banner({ title, text, actionLabel, onAction, testID, theme = col
         </Text>
       </View>
       {actionLabel && onAction ? (
-        <Pressable
-          testID={testID ? `${testID}-action` : undefined}
-          accessibilityRole="button"
-          accessibilityLabel={actionLabel}
-          onPress={onAction}
-          style={[styles.action, { borderColor: theme.accent }]}
-        >
-          <Text allowFontScaling style={[styles.actionLabel, { color: theme.accent }]}>
-            {actionLabel}
-          </Text>
-        </Pressable>
+        <Button testID={testID ? `${testID}-action` : undefined} label={actionLabel} onPress={onAction} theme={theme} />
       ) : null}
     </View>
   );
@@ -61,15 +52,5 @@ const styles = StyleSheet.create({
   text: {
     fontSize: 13,
     marginTop: 2,
-  },
-  action: {
-    borderWidth: 1.5,
-    borderRadius: 4,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-  },
-  actionLabel: {
-    fontSize: 14,
-    fontWeight: "600",
   },
 });

@@ -1,7 +1,6 @@
 import { usePowerSync, useQuery } from "@powersync/react";
-import { useContext, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { SafeAreaInsetsContext } from "react-native-safe-area-context";
+import { useState } from "react";
+import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import {
   acceptRuleChange,
@@ -42,12 +41,13 @@ import { amountInputText, formatAmount, parseAmount } from "../../domain/money";
 import { today as localToday } from "../../domain/period";
 import type { Account, Category, UserSettings } from "../../generated/schema";
 import { useLayoutMode } from "../../hooks/useLayoutMode";
+import { Button } from "../components/Button";
+import { FormField } from "../components/FormField";
 import { GroupedSection } from "../components/GroupedSection";
-import { isHovered } from "../components/interaction";
 import { SelectField } from "../components/SelectField";
-import { useCloseWithOverlays } from "../overlays";
+import { Sheet, SHEET_WIDTH, SheetBox } from "../components/Sheet";
 import type { ThemeColors } from "../theme";
-import { FormField, formStyles, keyboardAppearance, useScreenSettings } from "./manage";
+import { FormNote, formStyles, keyboardAppearance, useScreenSettings } from "./manage";
 import { pctText, ruleText } from "./Plan";
 import { formatApp } from "./Portfolio";
 
@@ -295,7 +295,7 @@ export function InsightsScreen({ today = localToday(), now }: Props) {
             ) : null}
             <Button
               label="Run now"
-              primary
+              variant="primary"
               disabled={runState.pending || runState.nextAt !== null}
               theme={theme}
               onPress={() => void runNow()}
@@ -346,7 +346,7 @@ export function InsightsScreen({ today = localToday(), now }: Props) {
             </Text>
           ) : null}
           <View style={styles.buttons}>
-            <Button label="Ask" primary disabled={!categoryId} theme={theme} onPress={() => categoryId && void ask(categoryId, text)} />
+            <Button label="Ask" variant="primary" disabled={!categoryId} theme={theme} onPress={() => categoryId && void ask(categoryId, text)} />
           </View>
         </View>
 
@@ -381,7 +381,7 @@ export function InsightsScreen({ today = localToday(), now }: Props) {
                     {actionSummary(action, categoryName, currency)}
                   </Text>
                   <View style={styles.buttons}>
-                    <Button label={ACCEPT_LABEL[action.kind] ?? ""} primary theme={theme} onPress={() => setOpen(action)} />
+                    <Button label={ACCEPT_LABEL[action.kind] ?? ""} variant="primary" theme={theme} onPress={() => setOpen(action)} />
                   </View>
                 </View>
               ) : null}
@@ -439,14 +439,12 @@ type SheetProps = {
 /** The values of a suggestion to check before Save. A bottom sheet on the phone, a centered card on the wide layout. */
 function AcceptSheet({ card, categoryName, accounts, settings, currency, theme, onCancel, onSave }: SheetProps) {
   const wide = useLayoutMode() === "sidebar";
-  const bottomInset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
   const action = parseAction(card) as BudgetAction | RecurringAction;
   const rule = card.kind === "recurring_rule" ? (action as RecurringAction) : null;
   const [amountText, setAmountText] = useState(amountInputText(action.amount_minor, currency));
   const [name, setName] = useState(rule?.name ?? "");
   const [accountId, setAccountId] = useState<string | null>(rule?.account_id ?? null);
   const [error, setError] = useState<string | null>(null);
-  useCloseWithOverlays(true, onCancel);
 
   async function save() {
     const amountMinor = parseAmount(amountText, currency);
@@ -458,84 +456,79 @@ function AcceptSheet({ card, categoryName, accounts, settings, currency, theme, 
     if (!result.ok && "errors" in result) setError(errorText(result.errors));
   }
 
+  const valueStyle = [styles.fixedValue, { color: theme.ink }];
   const title = rule ? "Recurring rule" : `Budget for ${categoryName(action.category_id)}`;
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={[styles.root, wide && styles.rootWide]}>
-        <Pressable accessibilityLabel="Close" style={styles.backdrop} onPress={onCancel} />
-        <View
-          accessibilityViewIsModal
-          testID={wide ? "accept-sheet-card" : "accept-sheet"}
-          style={[
-            wide ? styles.sheetCard : [styles.sheet, { paddingBottom: Math.max(styles.sheet.paddingBottom, bottomInset) }],
-            { backgroundColor: theme.row },
-          ]}
-        >
-          <Text allowFontScaling accessibilityRole="header" style={[styles.sheetTitle, { color: theme.ink }]}>
-            {title}
+    <Sheet
+      visible
+      title={title}
+      onClose={onCancel}
+      maxWidth={SHEET_WIDTH}
+      testID={wide ? "accept-sheet-card" : "accept-sheet"}
+      footer={
+        <>
+          <Button label="Cancel" variant="text" theme={theme} onPress={onCancel} />
+          <Button label="Save" variant="primary" theme={theme} onPress={() => void save()} />
+        </>
+      }
+      theme={theme}
+    >
+      <FormNote text="From an AI suggestion. Check the values before you save." theme={theme} />
+      <SheetBox theme={theme}>
+        <FormField label="Category" icon="tag" theme={theme}>
+          <Text allowFontScaling testID="accept-category" style={valueStyle}>
+            {categoryName(action.category_id)}
           </Text>
-          <Text allowFontScaling style={[styles.why, { color: theme.accent }]}>
-            From an AI suggestion. Check the values before you save.
-          </Text>
-          <FormField label="Category" theme={theme}>
-            <Text allowFontScaling testID="accept-category" style={[formStyles.input, { color: theme.ink }]}>
-              {categoryName(action.category_id)}
-            </Text>
-          </FormField>
-          {rule ? (
-            <>
-              <FormField label="Name" theme={theme}>
-                <TextInput
-                  allowFontScaling
-                  accessibilityLabel="Name"
-                  keyboardAppearance={keyboardAppearance(theme)}
-                  value={name}
-                  onChangeText={setName}
-                  style={[formStyles.input, { color: theme.ink }]}
-                />
-              </FormField>
-              <FormField label="Account" theme={theme}>
-                <SelectField
-                  label="Account"
-                  options={accounts.map((a) => ({ id: a.id, name: a.name }))}
-                  value={accountId}
-                  onChange={setAccountId}
-                  placeholder="Pick an account"
-                  theme={theme}
-                />
-              </FormField>
-              <FormField label="Repeats" theme={theme}>
-                <Text allowFontScaling style={[formStyles.input, { color: theme.ink }]}>
-                  {`${capitalized(rule.frequency)} from ${rule.start_date}`}
-                </Text>
-              </FormField>
-            </>
-          ) : (
-            <FormField label="Period" theme={theme}>
-              <Text allowFontScaling style={[formStyles.input, { color: theme.ink }]}>
-                {`${capitalized(settings?.time_period ?? "monthly")} (from Settings)`}
+        </FormField>
+        {rule ? (
+          <>
+            <FormField label="Name" icon="text" theme={theme}>
+              <TextInput
+                allowFontScaling
+                accessibilityLabel="Name"
+                keyboardAppearance={keyboardAppearance(theme)}
+                value={name}
+                onChangeText={setName}
+                style={[formStyles.input, { color: theme.ink }]}
+              />
+            </FormField>
+            <FormField label="Account" icon="wallet" theme={theme}>
+              <SelectField
+                label="Account"
+                options={accounts.map((a) => ({ id: a.id, name: a.name }))}
+                value={accountId}
+                onChange={setAccountId}
+                placeholder="Pick an account"
+                theme={theme}
+              />
+            </FormField>
+            <FormField label="Repeats" icon="repeat" theme={theme}>
+              <Text allowFontScaling style={valueStyle}>
+                {`${capitalized(rule.frequency)} from ${rule.start_date}`}
               </Text>
             </FormField>
-          )}
-          <FormField label="Amount" error={error ?? undefined} theme={theme}>
-            <TextInput
-              allowFontScaling
-              accessibilityLabel="Amount"
-              keyboardType="decimal-pad"
-              keyboardAppearance={keyboardAppearance(theme)}
-              value={amountText}
-              onChangeText={setAmountText}
-              style={[formStyles.input, { color: theme.ink }]}
-            />
+          </>
+        ) : (
+          <FormField label="Period" icon="calendar" theme={theme}>
+            <Text allowFontScaling style={valueStyle}>
+              {`${capitalized(settings?.time_period ?? "monthly")} (from Settings)`}
+            </Text>
           </FormField>
-          <View style={[styles.buttons, styles.sheetButtons]}>
-            <Button label="Cancel" theme={theme} onPress={onCancel} />
-            <Button label="Save" primary theme={theme} onPress={() => void save()} />
-          </View>
-        </View>
-      </View>
-    </Modal>
+        )}
+        <FormField label="Amount" icon="amount" error={error ?? undefined} theme={theme}>
+          <TextInput
+            allowFontScaling
+            accessibilityLabel="Amount"
+            keyboardType="decimal-pad"
+            keyboardAppearance={keyboardAppearance(theme)}
+            value={amountText}
+            onChangeText={setAmountText}
+            style={[formStyles.input, { color: theme.ink }]}
+          />
+        </FormField>
+      </SheetBox>
+    </Sheet>
   );
 }
 
@@ -564,7 +557,7 @@ function CardList({ testID, cards, emptyText, theme, onDismiss, onAccept, hasAct
           const acceptLabel = onAccept && hasAction(card) ? ACCEPT_LABEL[card.kind] : undefined;
           const detailText = detail?.(card) ?? null;
           return (
-            <View key={card.id} testID={`insight-card-${card.id}`} style={[styles.card, { borderColor: theme.line, backgroundColor: theme.paper }]}>
+            <View key={card.id} testID={`insight-card-${card.id}`} style={[styles.card, { borderBottomColor: theme.line }]}>
               <Text allowFontScaling style={[styles.kind, { color: theme.accent }]}>
                 {KIND_LABEL[card.kind]}
               </Text>
@@ -581,47 +574,13 @@ function CardList({ testID, cards, emptyText, theme, onDismiss, onAccept, hasAct
               ) : null}
               <View style={styles.buttons}>
                 <Button label="Dismiss" theme={theme} onPress={() => onDismiss(card.id)} />
-                {acceptLabel ? <Button label={acceptLabel} primary theme={theme} onPress={() => onAccept?.(card)} /> : null}
+                {acceptLabel ? <Button label={acceptLabel} variant="primary" theme={theme} onPress={() => onAccept?.(card)} /> : null}
               </View>
             </View>
           );
         })
       )}
     </View>
-  );
-}
-
-function Button({
-  label,
-  onPress,
-  primary = false,
-  disabled = false,
-  theme,
-}: {
-  label: string;
-  onPress: () => void;
-  primary?: boolean;
-  disabled?: boolean;
-  theme: ThemeColors;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={(state) => [
-        styles.button,
-        { borderColor: theme.accent },
-        primary ? { backgroundColor: theme.accent } : (isHovered(state) || state.pressed) && { backgroundColor: theme.hover },
-        (disabled || (primary && state.pressed)) && styles.dim,
-      ]}
-    >
-      <Text allowFontScaling style={[styles.buttonText, { color: primary ? theme.paper : theme.accent }]}>
-        {label}
-      </Text>
-    </Pressable>
   );
 }
 
@@ -639,7 +598,7 @@ const styles = StyleSheet.create({
     margin: 12,
     marginBottom: 0,
     padding: 10,
-    borderRadius: 8,
+    borderRadius: 4,
   },
   empty: {
     fontSize: 14,
@@ -647,11 +606,8 @@ const styles = StyleSheet.create({
     paddingVertical: 28,
   },
   card: {
-    marginHorizontal: 12,
-    marginTop: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderRadius: 12,
+    padding: 14,
+    borderBottomWidth: 1,
   },
   kind: {
     fontSize: 11,
@@ -673,18 +629,6 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
     gap: 8,
     marginTop: 10,
-  },
-  button: {
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-  },
-  buttonText: {
-    fontSize: 13,
-  },
-  dim: {
-    opacity: 0.6,
   },
   detail: {
     fontSize: 13.5,
@@ -735,53 +679,11 @@ const styles = StyleSheet.create({
     padding: 10,
     borderWidth: 1,
     borderStyle: "dashed",
-    borderRadius: 10,
+    borderRadius: 4,
   },
-  root: {
-    flex: 1,
-  },
-  rootWide: {
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 20,
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(0,0,0,0.35)",
-  },
-  sheet: {
-    marginTop: "auto",
-    width: "100%",
-    maxWidth: 520,
-    alignSelf: "center",
-    paddingHorizontal: 12,
-    paddingTop: 14,
-    paddingBottom: 24,
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
-  },
-  sheetCard: {
-    width: "100%",
-    maxWidth: 420,
-    padding: 16,
-    borderRadius: 8,
-    shadowColor: "#3c2314",
-    shadowOpacity: 0.35,
-    shadowRadius: 30,
-    shadowOffset: { width: 0, height: 10 },
-  },
-  sheetTitle: {
-    fontSize: 17,
-    fontWeight: "600",
-    paddingHorizontal: 4,
-  },
-  why: {
-    fontSize: 13,
-    paddingHorizontal: 4,
-    paddingTop: 4,
-    paddingBottom: 10,
-  },
-  sheetButtons: {
-    marginTop: 14,
+  fixedValue: {
+    fontSize: 15,
+    fontWeight: "500",
+    textAlign: "right",
   },
 });

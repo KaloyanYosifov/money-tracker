@@ -14,7 +14,7 @@ export default function AccountRoute() {
   };
 
   return (
-    <DeskScreen>
+    <DeskScreen form>
       <AccountForm key={id} id={id === "new" ? null : id} problemId={problem} onClose={close} />
     </DeskScreen>
   );

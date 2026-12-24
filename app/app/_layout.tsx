@@ -28,6 +28,7 @@ import { AuthButton, AuthScreen } from "../src/ui/auth/AuthUI";
 import { ReauthLogin } from "../src/ui/auth/LoginForms";
 import type { UserSettings } from "../src/generated/schema";
 import { Banner } from "../src/ui/components/Banner";
+import { QuestionHost } from "../src/ui/components/QuestionHost";
 import { useSessionEndCleanup } from "../src/ui/nav/sessionEnd";
 import { colors, resolveTheme } from "../src/ui/theme";
 import { installWebStyles } from "../src/ui/webStyles";
@@ -174,6 +175,7 @@ function AuthGate({ db }: { db: AppDatabase }) {
                   <Stack.Screen name="auth/callback" />
                 </Stack>
               </SyncBanners>
+              <QuestionHost base />
             </View>
             <ReauthModal
               visible={status === "reauthRequired" && reauthOpen && screensClosed}

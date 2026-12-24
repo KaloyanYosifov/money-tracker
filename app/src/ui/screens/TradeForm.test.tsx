@@ -72,7 +72,7 @@ beforeEach(() => {
 });
 
 function renderNew(onClose = jest.fn()) {
-  return render(<TradeForm id={null} instrumentId="acme" platform="ios" today="2026-10-31" onClose={onClose} />);
+  return render(<TradeForm id={null} instrumentId="acme" today="2026-10-31" onClose={onClose} />);
 }
 
 function saveButton() {
@@ -147,7 +147,7 @@ describe("TradeForm", () => {
   it("names the later sell when a lowered buy leaves it larger than the holding", async () => {
     const sell: TradeRow = { id: "t3", instrument_id: "acme", side: "sell", date: "2026-10-01", quantity: "10", price: "200", fee: "0", note: null };
     mockDetail = detail([...buys, sell]);
-    await render(<TradeForm id="t2" platform="ios" today="2026-10-31" onClose={jest.fn()} />);
+    await render(<TradeForm id="t2" today="2026-10-31" onClose={jest.fn()} />);
 
     await fireEvent.changeText(screen.getByLabelText("Quantity"), "1");
 
@@ -159,7 +159,7 @@ describe("TradeForm", () => {
   it("refuses to delete a buy that a later sell needs, without asking", async () => {
     const sell: TradeRow = { id: "t3", instrument_id: "acme", side: "sell", date: "2026-10-01", quantity: "10", price: "200", fee: "0", note: null };
     mockDetail = detail([...buys, sell]);
-    await render(<TradeForm id="t2" platform="ios" today="2026-10-31" onClose={jest.fn()} />);
+    await render(<TradeForm id="t2" today="2026-10-31" onClose={jest.fn()} />);
 
     await fireEvent.press(screen.getByRole("button", { name: "Delete" }));
 
@@ -212,7 +212,7 @@ describe("TradeForm", () => {
 
   it("edits a trade, and Delete asks first and then deletes it", async () => {
     const onClose = jest.fn();
-    await render(<TradeForm id="t2" platform="ios" today="2026-10-31" onClose={onClose} />);
+    await render(<TradeForm id="t2" today="2026-10-31" onClose={onClose} />);
 
     expect(screen.getByText("Edit trade")).toBeTruthy();
     expect(screen.getByLabelText("Quantity").props.value).toBe("4");
@@ -221,7 +221,7 @@ describe("TradeForm", () => {
 
     mockConfirm.mockResolvedValueOnce(false);
     await fireEvent.press(screen.getByRole("button", { name: "Delete" }));
-    expect(mockConfirm).toHaveBeenCalledWith("Delete this trade", "Delete");
+    expect(mockConfirm).toHaveBeenCalledWith("You cannot undo this", "Delete trade");
     expect(mockDeleteTrade).not.toHaveBeenCalled();
 
     await fireEvent.press(screen.getByRole("button", { name: "Delete" }));

@@ -1,13 +1,12 @@
-import { useContext, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { SafeAreaInsetsContext } from "react-native-safe-area-context";
+import { useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { UserSettings } from "../../generated/schema";
-import { useLayoutMode } from "../../hooks/useLayoutMode";
 import { CategoryIcon, categoryIcons, type CategoryIconKey } from "../icons/categoryIcons";
-import { useCloseWithOverlays } from "../overlays";
 import type { ThemeColors } from "../theme";
 import { isHovered } from "./interaction";
+import { Sheet, SheetBox } from "./Sheet";
+import { useInSheet } from "./sheetContext";
 
 export type SelectOption = { id: string; name: string; icon?: string };
 
@@ -42,15 +41,13 @@ export function SelectField({
   optionTestIDPrefix,
 }: Props) {
   const [open, setOpen] = useState(false);
-  const wide = useLayoutMode() === "sidebar";
-  const bottomInset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
+  const inSheet = useInSheet();
   const selected = options.find((o) => o.id === value);
 
   function setOpenState(next: boolean) {
     setOpen(next);
     onOpenChange?.(next);
   }
-  useCloseWithOverlays(open, () => setOpenState(false));
 
   const icon = (option: SelectOption, background: string) =>
     option.icon !== undefined && option.icon in categoryIcons ? (
@@ -64,77 +61,56 @@ export function SelectField({
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${selected?.name ?? placeholder}`}
         onPress={() => setOpenState(true)}
-        style={(state) => [styles.value, isHovered(state) && { backgroundColor: theme.hover }]}
+        style={(state) => [styles.value, inSheet && styles.valueInSheet, isHovered(state) && { backgroundColor: theme.fill }]}
       >
         {selected ? icon(selected, theme.row) : null}
-        <Text allowFontScaling style={[styles.valueText, { color: selected ? theme.ink : theme.accent }]}>
+        <Text
+          allowFontScaling
+          style={[inSheet ? styles.valueTextInSheet : styles.valueText, { color: selected ? theme.ink : theme.accent }]}
+        >
           {selected?.name ?? placeholder}
         </Text>
-        <Text allowFontScaling style={[styles.chevron, { color: theme.control }]}>
+        <Text allowFontScaling style={[styles.chevron, { color: inSheet ? theme.accent : theme.control }]}>
           ›
         </Text>
       </Pressable>
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpenState(false)}>
-        <View style={[styles.root, wide && styles.rootWide]}>
-          <Pressable accessibilityLabel="Close" style={styles.backdrop} onPress={() => setOpenState(false)} />
-          <View
-            accessibilityViewIsModal
-            style={[
-              wide ? styles.card : [styles.sheet, { paddingBottom: Math.max(styles.sheet.paddingBottom, bottomInset) }],
-              { backgroundColor: theme.row },
-            ]}
-          >
-            <Text allowFontScaling accessibilityRole="header" style={[styles.title, { color: theme.accent }]}>
-              {label}
-            </Text>
-            <ScrollView style={styles.list}>
-              <View accessibilityRole="radiogroup" accessibilityLabel={label}>
-                {options.map((option) => {
-                  const checked = option.id === value;
-                  return (
-                    <Pressable
-                      key={option.id}
-                      testID={optionTestIDPrefix ? `${optionTestIDPrefix}${option.name}` : undefined}
-                      accessibilityRole="radio"
-                      accessibilityLabel={option.name}
-                      accessibilityState={{ checked }} aria-checked={checked}
-                      onPress={() => {
-                        onChange(option.id);
-                        setOpenState(false);
-                      }}
-                      style={(state) => [
-                        styles.option,
-                        { borderBottomColor: theme.line },
-                        (isHovered(state) || state.pressed) && { backgroundColor: theme.hover },
-                      ]}
-                    >
-                      {icon(option, theme.row)}
-                      <Text allowFontScaling style={[styles.optionText, { color: theme.ink }]}>
-                        {option.name}
-                      </Text>
-                      {checked ? (
-                        <Text allowFontScaling style={[styles.check, { color: theme.accent }]}>
-                          ✓
-                        </Text>
-                      ) : null}
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </ScrollView>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Cancel"
-              onPress={() => setOpenState(false)}
-              style={(state) => [styles.cancel, isHovered(state) && { backgroundColor: theme.hover }]}
-            >
-              <Text allowFontScaling style={[styles.cancelText, { color: theme.ink }]}>
-                Cancel
-              </Text>
-            </Pressable>
+      <Sheet visible={open} title={label} onClose={() => setOpenState(false)} theme={theme}>
+        <SheetBox theme={theme}>
+          <View accessibilityRole="radiogroup" accessibilityLabel={label}>
+            {options.map((option) => {
+              const checked = option.id === value;
+              return (
+                <Pressable
+                  key={option.id}
+                  testID={optionTestIDPrefix ? `${optionTestIDPrefix}${option.name}` : undefined}
+                  accessibilityRole="radio"
+                  accessibilityLabel={option.name}
+                  accessibilityState={{ checked }} aria-checked={checked}
+                  onPress={() => {
+                    onChange(option.id);
+                    setOpenState(false);
+                  }}
+                  style={(state) => [
+                    styles.option,
+                    { borderBottomColor: theme.line },
+                    (isHovered(state) || state.pressed) && { backgroundColor: theme.fill },
+                  ]}
+                >
+                  {icon(option, theme.row)}
+                  <Text allowFontScaling style={[styles.optionText, { color: theme.ink }]}>
+                    {option.name}
+                  </Text>
+                  {checked ? (
+                    <Text allowFontScaling style={[styles.check, { color: theme.accent }]}>
+                      ✓
+                    </Text>
+                  ) : null}
+                </Pressable>
+              );
+            })}
           </View>
-        </View>
-      </Modal>
+        </SheetBox>
+      </Sheet>
     </>
   );
 }
@@ -147,58 +123,22 @@ const styles = StyleSheet.create({
     minHeight: 24,
     borderRadius: 4,
   },
+  valueInSheet: {
+    justifyContent: "flex-end",
+    minHeight: 32,
+  },
   valueText: {
     flex: 1,
     fontSize: 16,
   },
+  valueTextInSheet: {
+    flexShrink: 1,
+    fontSize: 15,
+    fontWeight: "500",
+    textAlign: "right",
+  },
   chevron: {
     fontSize: 20,
-  },
-  root: {
-    flex: 1,
-  },
-  rootWide: {
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 20,
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(0,0,0,0.35)",
-  },
-  // On a tablet the sheet keeps a phone-like width in the middle, away from the rounded screen corners.
-  sheet: {
-    marginTop: "auto",
-    width: "100%",
-    maxWidth: 520,
-    maxHeight: "80%",
-    alignSelf: "center",
-    paddingHorizontal: 12,
-    paddingBottom: 24,
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
-  },
-  card: {
-    width: "100%",
-    maxWidth: 380,
-    maxHeight: "80%",
-    paddingHorizontal: 12,
-    paddingBottom: 8,
-    borderRadius: 8,
-    overflow: "hidden",
-    shadowColor: "#3c2314",
-    shadowOpacity: 0.35,
-    shadowRadius: 30,
-    shadowOffset: { width: 0, height: 10 },
-  },
-  title: {
-    fontSize: 13,
-    paddingTop: 14,
-    paddingBottom: 6,
-    paddingHorizontal: 4,
-  },
-  list: {
-    flexGrow: 0,
   },
   option: {
     flexDirection: "row",
@@ -206,7 +146,7 @@ const styles = StyleSheet.create({
     gap: 10,
     minHeight: 48,
     paddingVertical: 6,
-    paddingHorizontal: 4,
+    paddingHorizontal: 14,
     borderBottomWidth: 1,
   },
   optionText: {
@@ -216,15 +156,5 @@ const styles = StyleSheet.create({
   check: {
     fontSize: 16,
     fontWeight: "600",
-  },
-  cancel: {
-    alignSelf: "flex-end",
-    marginTop: 8,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 4,
-  },
-  cancelText: {
-    fontSize: 15,
   },
 });

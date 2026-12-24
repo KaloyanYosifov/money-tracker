@@ -14,7 +14,7 @@ export default function RuleRoute() {
   };
 
   return (
-    <DeskScreen>
+    <DeskScreen form>
       <RuleForm key={id} id={id === "new" ? null : id} onClose={close} />
     </DeskScreen>
   );

@@ -14,7 +14,7 @@ export default function TradeRoute() {
   };
 
   return (
-    <DeskScreen>
+    <DeskScreen form>
       <TradeForm key={`${id}:${instrument ?? ""}`} id={id === "new" ? null : id} instrumentId={instrument} onClose={close} />
     </DeskScreen>
   );

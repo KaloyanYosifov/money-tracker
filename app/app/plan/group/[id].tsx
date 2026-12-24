@@ -14,7 +14,7 @@ export default function GroupRoute() {
   };
 
   return (
-    <DeskScreen>
+    <DeskScreen form>
       <GroupForm key={id} id={id === "new" ? null : id} onClose={close} />
     </DeskScreen>
   );

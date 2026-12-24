@@ -15,7 +15,7 @@ import {
 import Svg, { Circle, Path } from "react-native-svg";
 
 import type { UserSettings } from "../../generated/schema";
-import { isHovered } from "../components/interaction";
+import { Badge } from "../components/Badge";
 import { ListRow, type ListRowDetail } from "../components/ListRow";
 import { PALETTE } from "../palette";
 import { colors, resolveTheme, type ThemeColors } from "../theme";
@@ -163,7 +163,7 @@ export function ReorderList<T extends ListItem>({
             accessibilityLabel={`Archived (${archived.length})`}
             accessibilityState={{ expanded: archivedOpen }} aria-expanded={archivedOpen}
             onPress={() => setArchivedOpen((open) => !open)}
-            style={[styles.archivedHeader, { borderColor: theme.line }]}
+            style={[styles.archivedHeader, { backgroundColor: theme.groupHeader, borderColor: theme.line }]}
           >
             <Text allowFontScaling style={[styles.archivedTitle, { color: theme.ink }]}>
               {archivedOpen ? "▾" : "▸"} Archived ({archived.length})
@@ -181,9 +181,7 @@ export function ReorderList<T extends ListItem>({
                   }
                   action={
                     <View style={styles.archivedActions}>
-                      <Text allowFontScaling style={[styles.archivedTag, { color: theme.accent, borderColor: theme.accent }]}>
-                        Archived
-                      </Text>
+                      <Badge label="Archived" theme={theme} />
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={`Restore ${item.name}`}
@@ -297,153 +295,30 @@ function RowWithAction({ row, action, theme }: { row: ReactNode; action: ReactNo
   );
 }
 
-export function FormHeader({
-  title,
-  platform,
-  canSave,
-  onCancel,
-  onSave,
-  saveTestID,
-  theme,
-}: {
-  title: string;
-  platform: ScreenPlatform;
-  canSave: boolean;
-  onCancel: () => void;
-  onSave: () => void;
-  saveTestID?: string;
-  theme: ThemeColors;
-}) {
-  const web = platform === "web";
-  return (
-    <View style={[styles.header, { backgroundColor: theme.paper, borderBottomColor: theme.line }]}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={web ? "Close" : "Cancel"}
-        onPress={onCancel}
-        hitSlop={8}
-        style={(state) => [styles.headerButton, styles.closeButton, (isHovered(state) || state.pressed) && { backgroundColor: theme.hover }]}
-      >
-        <Text allowFontScaling style={[styles.headerText, { color: theme.ink }]}>
-          {web ? "✕" : "Cancel"}
-        </Text>
-      </Pressable>
-      <Text
-        allowFontScaling
-        accessibilityRole="header"
-        numberOfLines={1}
-        // iOS centres the title between Cancel and Save, as in a navigation bar.
-        style={[styles.title, !web && styles.titleCentred, { color: theme.ink }]}
-      >
-        {title}
-      </Text>
-      <Pressable
-        testID={saveTestID}
-        accessibilityRole="button"
-        accessibilityLabel="Save"
-        accessibilityState={{ disabled: !canSave }} aria-disabled={!canSave}
-        disabled={!canSave}
-        onPress={onSave}
-        hitSlop={8}
-        style={(state) => [
-          styles.headerButton,
-          styles.saveButton,
-          canSave && (isHovered(state) || state.pressed) && { backgroundColor: theme.hover },
-        ]}
-      >
-        <Text allowFontScaling style={[styles.headerText, styles.save, { color: theme.accent, opacity: canSave ? 1 : 0.4 }]}>
-          {web ? "SAVE" : "Save"}
-        </Text>
-      </Pressable>
-    </View>
-  );
-}
-
-/** A form row: the label on the left, the control on the right, as in the mockup. */
-export function FormField({
-  label,
-  error,
-  errorTestID,
-  theme,
-  children,
-}: {
-  label: string;
-  error?: string;
-  errorTestID?: string;
-  theme: ThemeColors;
-  children: ReactNode;
-}) {
-  return (
-    <View style={[styles.field, { backgroundColor: theme.row, borderBottomColor: theme.line }]}>
-      <Text allowFontScaling style={[styles.label, { color: theme.accent }]}>
-        {label}
-      </Text>
-      <View style={styles.fieldValue}>
-        {children}
-        {error ? (
-          <Text allowFontScaling testID={errorTestID} style={[styles.error, { color: theme.listRed }]}>
-            {error}
-          </Text>
-        ) : null}
-      </View>
-    </View>
-  );
-}
-
-/** Archive, Restore or Delete at the bottom of a form: a filled button in the action colour. */
-export function FormAction({
-  label,
-  onPress,
-  color,
-  testID,
-}: {
-  label: string;
-  onPress: () => void;
-  color: string;
-  testID?: string;
-}) {
-  return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={(state) => [styles.action, { backgroundColor: color, opacity: state.pressed ? 0.75 : isHovered(state) ? 0.9 : 1 }]}
-    >
-      <Text allowFontScaling style={styles.actionText}>
-        {label.toUpperCase()}
-      </Text>
-    </Pressable>
-  );
-}
-
 export const formStyles = StyleSheet.create({
-  screen: {
-    flex: 1,
-  },
-  content: {
-    paddingBottom: 24,
-  },
+  /** The tabs above the fields. */
   typeBar: {
-    alignItems: "center",
-    padding: 14,
+    paddingHorizontal: 20,
+    paddingBottom: 14,
   },
   // The negative margin keeps the 32 point touch height, but centres the text on the line of the label.
   input: {
-    fontSize: 16,
+    fontSize: 15,
+    fontWeight: "500",
+    textAlign: "right",
     minHeight: 32,
     marginVertical: -4,
-  },
-  error: {
-    fontSize: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    // The focus ring of the browser gets some space, and the text keeps the line of the other values.
+    paddingVertical: 0,
+    paddingHorizontal: 6,
+    marginRight: -6,
+    borderRadius: 6,
   },
   note: {
     fontSize: 13,
-    textAlign: "center",
-    marginTop: 16,
-    marginHorizontal: 18,
+    lineHeight: 18,
+    paddingHorizontal: 24,
+    paddingBottom: 12,
   },
 });
 
@@ -490,7 +365,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderTopWidth: 1,
     borderBottomWidth: 1,
-    backgroundColor: "rgba(0,0,0,0.08)",
   },
   archivedTitle: {
     fontSize: 13,
@@ -504,14 +378,6 @@ const styles = StyleSheet.create({
     gap: 10,
     // With the 8 of rowAction, Restore keeps the 14 margin of the row content from the edge.
     paddingRight: 6,
-  },
-  archivedTag: {
-    fontSize: 11,
-    borderWidth: 1,
-    borderRadius: 4,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    overflow: "hidden",
   },
   restore: {
     fontSize: 15,
@@ -527,79 +393,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingRight: 8,
     borderBottomWidth: 1,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    minHeight: 58,
-    paddingHorizontal: 14,
-    borderBottomWidth: 1,
-  },
-  headerButton: {
-    minWidth: 44,
-    minHeight: 44,
-    justifyContent: "center",
-  },
-  closeButton: {
-    alignItems: "center",
-    borderRadius: 22,
-  },
-  saveButton: {
-    alignItems: "center",
-    paddingHorizontal: 10,
-    borderRadius: 6,
-  },
-  headerText: {
-    fontSize: 20,
-  },
-  save: {
-    fontSize: 16,
-    fontWeight: "600",
-    letterSpacing: 1,
-  },
-  title: {
-    flex: 1,
-    fontSize: 20,
-  },
-  titleCentred: {
-    fontSize: 17,
-    fontWeight: "600",
-    textAlign: "center",
-  },
-  field: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    minHeight: 48,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-  },
-  // Wide enough for "Opening balance" on one line.
-  label: {
-    width: 112,
-    fontSize: 13,
-    paddingTop: 3,
-  },
-  fieldValue: {
-    flex: 1,
-    minWidth: 0,
-  },
-  error: {
-    fontSize: 13,
-    marginTop: 4,
-  },
-  action: {
-    alignItems: "center",
-    paddingVertical: 11,
-    marginTop: 16,
-    marginHorizontal: 18,
-    borderRadius: 4,
-  },
-  actionText: {
-    color: "#ffffff",
-    fontSize: 15,
-    fontWeight: "500",
-    letterSpacing: 1,
   },
 });

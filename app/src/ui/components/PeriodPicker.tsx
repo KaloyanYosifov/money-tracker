@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, type PressableStateCallbackType } from "react-native";
 
 import { periodFor, today as currentDay, type Period, type PeriodKind, type PeriodSettings } from "../../domain/period";
-import { useLayoutMode } from "../../hooks/useLayoutMode";
 import { colors, type ThemeColors } from "../theme";
-import { useCloseWithOverlays } from "../overlays";
+import { Button } from "./Button";
 import { DateField } from "./DateField";
+import { isHovered } from "./interaction";
+import { Sheet, SheetBox } from "./Sheet";
 
 type Props = {
   visible: boolean;
@@ -40,11 +41,8 @@ export function PeriodPicker({ visible, kind, period, settings, onSelect, onClos
   const [from, setFrom] = useState(period.start);
   const [to, setTo] = useState(period.end);
   const [error, setError] = useState<string | null>(null);
-  useCloseWithOverlays(visible, onClose);
 
   const anchor = periodAnchor(period, today);
-  // In the wide browser layout the picker is a centred card, like the other cards above the pages.
-  const wide = useLayoutMode() === "sidebar";
 
   function applyCustom() {
     if (from > to) {
@@ -54,7 +52,11 @@ export function PeriodPicker({ visible, kind, period, settings, onSelect, onClos
     }
   }
 
-  const itemStyle = [styles.item, { borderBottomColor: theme.line }];
+  const itemStyle = (state: PressableStateCallbackType) => [
+    styles.item,
+    { borderBottomColor: theme.line },
+    (isHovered(state) || state.pressed) && { backgroundColor: theme.fill },
+  ];
   const itemText = (label: string, selected: boolean) => (
     <>
       <Text allowFontScaling style={[styles.itemText, { color: theme.ink }, selected && styles.itemTextOn]}>
@@ -69,143 +71,87 @@ export function PeriodPicker({ visible, kind, period, settings, onSelect, onClos
   );
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={[styles.root, wide && styles.rootWide]}>
-        <Pressable accessibilityLabel="Close" style={styles.backdrop} onPress={onClose} />
-        <View style={[wide ? styles.card : styles.sheet, { backgroundColor: theme.row }]}>
-          <Text allowFontScaling accessibilityRole="header" style={[styles.title, { color: theme.ink }]}>
-            Period
-          </Text>
-          {options.map((option) => (
-            <Pressable
-              key={option.kind}
-              accessibilityRole="button"
-              accessibilityLabel={option.label}
-              accessibilityState={{ selected: option.kind === kind }} aria-selected={option.kind === kind}
-              onPress={() => onSelect(option.kind, periodFor(anchor, option.kind, settings))}
-              style={itemStyle}
-            >
-              {itemText(option.label, option.kind === kind)}
-            </Pressable>
-          ))}
+    <Sheet
+      visible={visible}
+      title="Period"
+      onClose={onClose}
+      footer={custom ? <Button label="Apply" variant="primary" onPress={applyCustom} theme={theme} /> : undefined}
+      theme={theme}
+    >
+      <SheetBox theme={theme}>
+        {options.map((option) => (
           <Pressable
+            key={option.kind}
             accessibilityRole="button"
-            accessibilityLabel="Custom"
-            accessibilityState={{ selected: kind === "custom", expanded: custom }} aria-selected={kind === "custom"} aria-expanded={custom}
-            onPress={() => setCustom(true)}
+            accessibilityLabel={option.label}
+            accessibilityState={{ selected: option.kind === kind }} aria-selected={option.kind === kind}
+            onPress={() => onSelect(option.kind, periodFor(anchor, option.kind, settings))}
             style={itemStyle}
           >
-            {itemText("Custom", kind === "custom")}
+            {itemText(option.label, option.kind === kind)}
           </Pressable>
-          {custom ? (
-            <View>
-              {/* The calendars keep From on or before To. */}
-              <DateField
-                label="From"
-                value={from}
-                onChange={setFrom}
-                maxDate={to}
-                weekStartDay={settings.week_start_day}
-                today={today}
-                theme={theme}
-              />
-              <DateField
-                label="To"
-                value={to}
-                onChange={setTo}
-                minDate={from}
-                weekStartDay={settings.week_start_day}
-                today={today}
-                theme={theme}
-              />
-              <View style={styles.custom}>
-                {error ? (
-                  <Text allowFontScaling accessibilityRole="alert" style={[styles.error, { color: theme.listRed }]}>
-                    {error}
-                  </Text>
-                ) : null}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Apply"
-                  onPress={applyCustom}
-                  style={[styles.apply, { backgroundColor: theme.accent }]}
-                >
-                  <Text allowFontScaling style={[styles.applyText, { color: theme.row }]}>
-                    Apply
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-          ) : null}
-        </View>
-      </View>
-    </Modal>
+        ))}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Custom"
+          accessibilityState={{ selected: kind === "custom", expanded: custom }} aria-selected={kind === "custom"} aria-expanded={custom}
+          onPress={() => setCustom(true)}
+          style={itemStyle}
+        >
+          {itemText("Custom", kind === "custom")}
+        </Pressable>
+      </SheetBox>
+      {custom ? (
+        <SheetBox theme={theme}>
+          {/* The calendars keep From on or before To. */}
+          <DateField
+            label="From"
+            value={from}
+            onChange={setFrom}
+            maxDate={to}
+            weekStartDay={settings.week_start_day}
+            today={today}
+            theme={theme}
+          />
+          <DateField
+            label="To"
+            value={to}
+            onChange={setTo}
+            minDate={from}
+            weekStartDay={settings.week_start_day}
+            today={today}
+            theme={theme}
+          />
+        </SheetBox>
+      ) : null}
+      {error ? (
+        <Text allowFontScaling accessibilityRole="alert" style={[styles.error, { color: theme.listRed }]}>
+          {error}
+        </Text>
+      ) : null}
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-  },
-  rootWide: {
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 20,
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(0,0,0,0.35)",
-  },
-  sheet: {
-    marginTop: "auto",
-    paddingBottom: 24,
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
-  },
-  card: {
-    width: "100%",
-    maxWidth: 420,
-    paddingBottom: 12,
-    borderRadius: 8,
-    overflow: "hidden",
-    shadowColor: "#3c2314",
-    shadowOpacity: 0.35,
-    shadowRadius: 30,
-    shadowOffset: { width: 0, height: 10 },
-  },
-  title: {
-    fontSize: 15,
-    fontWeight: "600",
-    padding: 14,
-  },
   item: {
     flexDirection: "row",
+    alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    minHeight: 48,
+    paddingVertical: 6,
+    paddingHorizontal: 14,
     borderBottomWidth: 1,
   },
   itemText: {
-    fontSize: 18,
+    fontSize: 16,
   },
   itemTextOn: {
     fontWeight: "600",
   },
-  custom: {
-    padding: 16,
-  },
   error: {
     fontSize: 13,
-    marginBottom: 10,
-  },
-  apply: {
-    alignItems: "center",
-    paddingVertical: 10,
-    borderRadius: 4,
-  },
-  applyText: {
-    fontSize: 15,
-    fontWeight: "600",
-    letterSpacing: 1,
+    paddingHorizontal: 24,
+    paddingBottom: 8,
   },
 });

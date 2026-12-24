@@ -15,7 +15,7 @@ export default function CategoryRoute() {
   };
 
   return (
-    <DeskScreen>
+    <DeskScreen form>
       <CategoryForm
         key={`${id}:${initialType}`}
         id={id === "new" ? null : id}

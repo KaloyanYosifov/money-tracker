@@ -1,6 +1,6 @@
 import { usePowerSync, useQuery } from "@powersync/react";
 import { useEffect, useRef, useState } from "react";
-import { ScrollView, Text, TextInput, View } from "react-native";
+import { StyleSheet, TextInput, View } from "react-native";
 
 import { deleteRule, saveRule } from "../../data/mutations";
 import type { GroupRow, RuleRow } from "../../data/plan";
@@ -8,19 +8,17 @@ import { confirmDialog } from "../../data/session";
 import type { RuleKind } from "../../domain/plan";
 import { normalizeDecimal, validateRule, type FieldError, type RuleInput } from "../../domain/validation";
 import { useShortcuts } from "../../hooks/useShortcuts";
+import { Button } from "../components/Button";
+import { FormField } from "../components/FormField";
+import { FormSheet } from "../components/FormSheet";
 import { SelectField } from "../components/SelectField";
+import { SheetBox } from "../components/Sheet";
 import { ThemedSwitch } from "../components/ThemedSwitch";
-import { useBottomInset } from "../nav/bottomInset";
 import type { ThemeColors } from "../theme";
 import {
-  defaultPlatform,
-  FormAction,
-  FormField,
-  FormHeader,
   formStyles,
   keyboardAppearance,
   useScreenSettings,
-  type ScreenPlatform,
 } from "./manage";
 import { RULE_KINDS } from "./Plan";
 
@@ -30,12 +28,11 @@ const WHOLE = "";
 type Props = {
   /** null opens an empty form. */
   id: string | null;
-  platform?: ScreenPlatform;
   onClose: () => void;
 };
 
 /** Loads the rules and the groups, then shows the form for a new or an existing rule. */
-export function RuleForm({ id, platform, onClose }: Props) {
+export function RuleForm({ id, onClose }: Props) {
   const { settings, theme } = useScreenSettings();
   const groups = useQuery<GroupRow>("SELECT id, name, target_pct, band_pct, buy_instrument_id, sort FROM portfolio_groups ORDER BY sort, name");
   const rules = useQuery<RuleRow>("SELECT id, kind, group_id, threshold_pct, enabled FROM portfolio_rules");
@@ -59,7 +56,6 @@ export function RuleForm({ id, platform, onClose }: Props) {
       key={existing?.id ?? "new"}
       existing={existing}
       groups={groups.data}
-      platform={platform ?? defaultPlatform()}
       theme={theme}
       onClose={onClose}
     />
@@ -69,18 +65,15 @@ export function RuleForm({ id, platform, onClose }: Props) {
 function RuleFormBody({
   existing,
   groups,
-  platform,
   theme,
   onClose,
 }: {
   existing: RuleRow | undefined;
   groups: GroupRow[];
-  platform: ScreenPlatform;
   theme: ThemeColors;
   onClose: () => void;
 }) {
   const db = usePowerSync();
-  const bottomInset = useBottomInset();
   const [kind, setKind] = useState<RuleKind>(existing?.kind ?? "max_position_pct");
   const [groupId, setGroupId] = useState(existing?.group_id ?? WHOLE);
   const [threshold, setThreshold] = useState(existing?.threshold_pct ?? "");
@@ -142,7 +135,7 @@ function RuleFormBody({
 
   async function remove() {
     if (!existing) return;
-    if (!(await confirmDialog("Delete this rule", "Delete"))) return;
+    if (!(await confirmDialog("You cannot undo this", "Delete rule"))) return;
     await deleteRule(db, existing.id);
     onClose();
   }
@@ -153,29 +146,18 @@ function RuleFormBody({
   const options = kind === "max_group_pct" ? groupOptions : [{ id: WHOLE, name: "Whole portfolio" }, ...groupOptions];
 
   return (
-    <View style={[formStyles.screen, { backgroundColor: theme.paper }]}>
-      <FormHeader
-        title={existing ? "Edit rule" : "New rule"}
-        platform={platform}
-        canSave={!saving}
-        onCancel={onClose}
-        onSave={() => void save()}
-        saveTestID="rule-save"
-        theme={theme}
-      />
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        automaticallyAdjustKeyboardInsets
-        contentContainerStyle={[formStyles.content, { paddingBottom: formStyles.content.paddingBottom + bottomInset }]}
-      >
-        {failed ? (
-          <Text allowFontScaling accessibilityRole="alert" style={[formStyles.error, { color: theme.listRed }]}>
-            Could not save. Try again.
-          </Text>
-        ) : null}
-
-        <FormField label="Rule" theme={theme}>
+    <FormSheet
+      title={existing ? "Edit rule" : "New rule"}
+      onClose={onClose}
+      onSave={() => void save()}
+      canSave={!saving}
+      saveTestID="rule-save"
+      error={failed ? "Could not save. Try again." : null}
+      actions={existing ? <Button testID="rule-delete" label="Delete" variant="dangerText" onPress={() => void remove()} theme={theme} /> : null}
+      theme={theme}
+    >
+      <SheetBox theme={theme}>
+        <FormField label="Rule" icon="shield" theme={theme}>
           <SelectField
             label="Rule"
             testID="rule-kind"
@@ -189,7 +171,7 @@ function RuleFormBody({
         </FormField>
 
         {hasGroup ? (
-          <FormField label="Group" error={message("group_id")} theme={theme}>
+          <FormField label="Group" icon="group" error={message("group_id")} theme={theme}>
             <SelectField
               label="Group"
               testID="rule-group"
@@ -207,7 +189,7 @@ function RuleFormBody({
           </FormField>
         ) : null}
 
-        <FormField label="Limit %" error={message("threshold_pct")} theme={theme}>
+        <FormField label="Limit %" icon="percent" error={message("threshold_pct")} theme={theme}>
           <TextInput
             accessibilityLabel="Limit %"
             allowFontScaling
@@ -225,12 +207,20 @@ function RuleFormBody({
           />
         </FormField>
 
-        <FormField label="On" theme={theme}>
-          <ThemedSwitch accessibilityLabel="On" value={enabled} onValueChange={setEnabled} theme={theme} />
+        <FormField label="On" icon="power" theme={theme}>
+          <View style={styles.switch}>
+            <ThemedSwitch accessibilityLabel="On" value={enabled} onValueChange={setEnabled} theme={theme} />
+          </View>
         </FormField>
 
-        {existing ? <FormAction testID="rule-delete" label="Delete" onPress={() => void remove()} color={theme.listRed} /> : null}
-      </ScrollView>
-    </View>
+      </SheetBox>
+    </FormSheet>
   );
 }
+
+const styles = StyleSheet.create({
+  switch: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+  },
+});

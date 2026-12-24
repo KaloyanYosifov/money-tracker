@@ -14,7 +14,7 @@ export default function SwapRoute() {
   };
 
   return (
-    <DeskScreen>
+    <DeskScreen form>
       <SwapForm key={`${id}:${instrument ?? ""}`} id={id === "new" ? null : id} instrumentId={instrument} onClose={close} />
     </DeskScreen>
   );

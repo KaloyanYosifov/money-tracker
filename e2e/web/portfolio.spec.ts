@@ -145,10 +145,10 @@ test("swap one asset to another and see both assets", async ({ page }) => {
     .poll(() => query("SELECT count(*) FROM swaps WHERE user_id = :'user_id';", { user_id: user.userId })[0][0])
     .toBe("1");
 
-  page.on("dialog", (dialog) => void dialog.accept());
   await swapRow.click();
   await expect(page.getByRole("heading", { name: "Edit swap" })).toBeVisible();
   await page.getByTestId("swap-delete").click();
+  await page.getByTestId("question-yes").click();
   await expect(page.getByRole("heading", { name: "Edit swap" })).toBeHidden();
 
   await page.getByRole("button", { name: "Back" }).filter({ visible: true }).click();

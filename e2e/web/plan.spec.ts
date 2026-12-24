@@ -95,6 +95,7 @@ test("set up a plan with groups and a rule, see the orders and check a trade", a
   await expect(page.getByRole("heading", { name: "Check a trade" })).toBeVisible();
   await page.getByTestId("check-asset").click();
   await page.getByTestId("check-asset-option-ZZPLB").click();
+  await expect(page.getByTestId("check-asset-option-ZZPLB")).toBeHidden();
   await page.getByRole("tab", { name: "Buy", exact: true }).filter({ visible: true }).click();
   const amount = page.getByLabel("Amount (USD)", { exact: true });
   await amount.fill("100");

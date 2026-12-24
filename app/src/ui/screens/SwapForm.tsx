@@ -1,6 +1,6 @@
 import { usePowerSync, useQuery } from "@powersync/react";
 import { useEffect, useRef, useState } from "react";
-import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { TextInput } from "react-native";
 
 import { deleteSwap, saveSwap } from "../../data/mutations";
 import type { InstrumentRow, SwapRow, TradeRow } from "../../data/portfolio";
@@ -10,19 +10,18 @@ import { today as localToday } from "../../domain/period";
 import { deleteError, listError, swapLegs, swapToValue, type Close, type Oversell, type Trade } from "../../domain/portfolio";
 import { normalizeDecimal, validateSwap, type FieldError, type SwapInput } from "../../domain/validation";
 import { useShortcuts } from "../../hooks/useShortcuts";
+import { Button } from "../components/Button";
 import { DateField } from "../components/DateField";
+import { FormField } from "../components/FormField";
+import { FormSheet } from "../components/FormSheet";
+import { NoteField } from "../components/NoteField";
 import { SelectField } from "../components/SelectField";
-import { useBottomInset } from "../nav/bottomInset";
+import { SheetBox } from "../components/Sheet";
 import type { ThemeColors } from "../theme";
 import {
-  defaultPlatform,
-  FormAction,
-  FormField,
-  FormHeader,
   formStyles,
   keyboardAppearance,
   useScreenSettings,
-  type ScreenPlatform,
 } from "./manage";
 import { shortDate } from "./Portfolio";
 
@@ -41,14 +40,13 @@ type Props = {
   /** null opens an empty form with instrumentId as the "from" asset. */
   id: string | null;
   instrumentId?: string;
-  platform?: ScreenPlatform;
   locale?: string;
   today?: string;
   onClose: () => void;
 };
 
 /** Loads the swap, the assets and the FX closes, then shows the form for a new or an existing swap. */
-export function SwapForm({ id, instrumentId, platform, locale, today, onClose }: Props) {
+export function SwapForm({ id, instrumentId, locale, today, onClose }: Props) {
   const { settings, theme } = useScreenSettings();
   const swaps = useQuery<SwapRow>(
     "SELECT id, from_instrument_id, to_instrument_id, date, from_quantity, to_quantity, fee, value, to_value, note FROM swaps",
@@ -83,7 +81,6 @@ export function SwapForm({ id, instrumentId, platform, locale, today, onClose }:
       instruments={instruments.data}
       fxPrices={fxPrices.data}
       appCurrency={settings.currency_code}
-      platform={platform ?? defaultPlatform()}
       locale={locale}
       today={today ?? localToday()}
       weekStartDay={settings.week_start_day ?? 1}
@@ -114,7 +111,6 @@ function SwapFormBody({
   instruments,
   fxPrices,
   appCurrency,
-  platform,
   locale,
   today,
   weekStartDay,
@@ -128,7 +124,6 @@ function SwapFormBody({
   instruments: InstrumentRow[];
   fxPrices: PriceRow[];
   appCurrency: string;
-  platform: ScreenPlatform;
   locale?: string;
   today: string;
   weekStartDay: number;
@@ -136,7 +131,6 @@ function SwapFormBody({
   onClose: () => void;
 }) {
   const db = usePowerSync();
-  const bottomInset = useBottomInset();
 
   const [from, setFrom] = useState<string | null>(fromId);
   const [to, setTo] = useState<string | null>(existing?.to_instrument_id ?? null);
@@ -326,7 +320,7 @@ function SwapFormBody({
         return;
       }
     }
-    if (!(await confirmDialog("Delete this swap", "Delete"))) return;
+    if (!(await confirmDialog("You cannot undo this", "Delete swap"))) return;
     const result = await deleteSwap(db, existing.id);
     if (!result.ok) {
       const error = result.errors[0];
@@ -369,29 +363,18 @@ function SwapFormBody({
   }
 
   return (
-    <View style={[formStyles.screen, { backgroundColor: theme.paper }]}>
-      <FormHeader
-        title={existing ? "Edit swap" : "New swap"}
-        platform={platform}
-        canSave={!saving && held === null}
-        onCancel={onClose}
-        onSave={() => void save()}
-        saveTestID="swap-save"
-        theme={theme}
-      />
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        automaticallyAdjustKeyboardInsets
-        contentContainerStyle={[formStyles.content, { paddingBottom: formStyles.content.paddingBottom + bottomInset }]}
-      >
-        {failed ? (
-          <Text allowFontScaling accessibilityRole="alert" style={[formStyles.error, { color: theme.listRed }]}>
-            Could not save. Try again.
-          </Text>
-        ) : null}
-
-        <FormField label="From" error={message("from_instrument_id")} theme={theme}>
+    <FormSheet
+      title={existing ? "Edit swap" : "New swap"}
+      onClose={onClose}
+      onSave={() => void save()}
+      canSave={!saving && held === null}
+      saveTestID="swap-save"
+      error={failed ? "Could not save. Try again." : deleteBlocked}
+      actions={existing ? <Button testID="swap-delete" label="Delete" variant="dangerText" onPress={() => void remove()} theme={theme} /> : null}
+      theme={theme}
+    >
+      <SheetBox theme={theme}>
+        <FormField label="From" icon="chart" error={message("from_instrument_id")} theme={theme}>
           <SelectField
             label="From"
             testID="swap-from"
@@ -409,14 +392,16 @@ function SwapFormBody({
           />
         </FormField>
 
-        <FormField label="Quantity given" error={message("from_quantity")} errorTestID="error-from_quantity" theme={theme}>
+        <FormField label="Quantity given" icon="count" error={message("from_quantity")} errorTestID="error-from_quantity" theme={theme}>
           {decimalInput("swap-from-quantity", "Quantity given", fromQuantity, (text) => {
             setFromQuantity(text);
             touch("from_quantity");
           })}
         </FormField>
 
-        <FormField label="To" error={message("to_instrument_id")} theme={theme}>
+      </SheetBox>
+      <SheetBox theme={theme}>
+        <FormField label="To" icon="chart" error={message("to_instrument_id")} theme={theme}>
           <SelectField
             label="To"
             testID="swap-to"
@@ -435,21 +420,23 @@ function SwapFormBody({
           />
         </FormField>
 
-        <FormField label="Quantity received" error={message("to_quantity")} errorTestID="error-to_quantity" theme={theme}>
+        <FormField label="Quantity received" icon="count" error={message("to_quantity")} errorTestID="error-to_quantity" theme={theme}>
           {decimalInput("swap-to-quantity", "Quantity received", toQuantity, (text) => {
             setToQuantity(text);
             touch("to_quantity");
           })}
         </FormField>
 
-        <FormField label={feeLabel} error={message("fee")} theme={theme}>
+        <FormField label={feeLabel} icon="amount" error={message("fee")} theme={theme}>
           {decimalInput("swap-fee", feeLabel, fee, (text) => {
             setFee(text);
             touch("fee");
           })}
         </FormField>
 
-        <FormField label="Date" error={message("date")} theme={theme}>
+      </SheetBox>
+      <SheetBox theme={theme}>
+        <FormField label="Date" icon="calendar" error={message("date")} theme={theme}>
           <DateField
             testID="swap-date"
             value={date}
@@ -466,7 +453,7 @@ function SwapFormBody({
           />
         </FormField>
 
-        <FormField label={valueLabel} error={message("value")} errorTestID="error-value" theme={theme}>
+        <FormField label={valueLabel} icon="tag" error={message("value")} errorTestID="error-value" theme={theme}>
           {decimalInput(
             "swap-value",
             valueLabel,
@@ -480,7 +467,14 @@ function SwapFormBody({
         </FormField>
 
         {sameQuote ? null : (
-          <FormField label={toValueLabel} error={message("to_value")} errorTestID="error-to_value" theme={theme}>
+          <FormField
+            label={toValueLabel}
+            icon="tag"
+            hint={rateMissing && typedToValue === null ? "No exchange rate for this date. Enter the value." : undefined}
+            error={message("to_value")}
+            errorTestID="error-to_value"
+            theme={theme}
+          >
             {decimalInput(
               "swap-to-value",
               toValueLabel,
@@ -491,45 +485,19 @@ function SwapFormBody({
               },
               "0.00",
             )}
-            {rateMissing && typedToValue === null && !message("to_value") ? (
-              <Text allowFontScaling style={[styles.hint, { color: theme.accent }]}>
-                No exchange rate for this date. Enter the value.
-              </Text>
-            ) : null}
           </FormField>
         )}
 
-        <FormField label="Note" error={message("note")} theme={theme}>
-          <TextInput
-            accessibilityLabel="Note"
-            allowFontScaling
-            multiline
-            placeholder="Optional"
-            placeholderTextColor={theme.accent}
-            keyboardAppearance={keyboard}
-            value={note}
-            onChangeText={(text) => {
-              setNote(text);
-              touch("note");
-            }}
-            style={inputStyle}
-          />
-        </FormField>
-
-        {deleteBlocked ? (
-          <Text allowFontScaling accessibilityRole="alert" style={[formStyles.error, { color: theme.listRed }]}>
-            {deleteBlocked}
-          </Text>
-        ) : null}
-        {existing ? <FormAction testID="swap-delete" label="Delete" onPress={() => void remove()} color={theme.listRed} /> : null}
-      </ScrollView>
-    </View>
+      </SheetBox>
+      <NoteField
+        value={note}
+        onChangeText={(text) => {
+          setNote(text);
+          touch("note");
+        }}
+        error={message("note")}
+        theme={theme}
+      />
+    </FormSheet>
   );
 }
-
-const styles = StyleSheet.create({
-  hint: {
-    fontSize: 12,
-    marginTop: 4,
-  },
-});
