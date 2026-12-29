@@ -3,7 +3,7 @@ name: money-tracker
 
 services:
   postgres:
-    image: postgres:17
+    image: postgres:19
     command: postgres -c wal_level=logical
     environment:
       POSTGRES_USER: money
